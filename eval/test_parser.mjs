@@ -494,6 +494,7 @@ console.log('ledger ok')
   const ver = { parserVersion: 'p', normalizerVersion: 'n', modelVersion: 'm', classifierVersion: 'c', detectorVersion: 'd', catalogVersion: 'k', recommendationRuleVersion: 'r' }
   const dto = toDto(week, ver)
   assert.equal(dto.restatement, undefined, '다시 말한 지시 숫자는 보내지 않는다')
+  assert.equal(dto.judgeable, 0, '서버 SnapshotDto의 필수 숫자라 0으로 보낸다')
   const strings = []
   const walk = (o, path) => { if (typeof o === 'string') strings.push(path); else if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) walk(v, path + '.' + k) }
   walk(dto, 'dto')

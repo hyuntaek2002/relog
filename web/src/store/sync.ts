@@ -43,6 +43,7 @@ export function toDto(w: PeriodSnapshot, version: AnalysisVersion) {
     analysisVersion: version,
     userTurnCount: w.userTurnCount,
     okCount: w.okCount,
+    judgeable: 0, // 예전 숫자라 쓰지 않지만, 서버가 필수로 받아 빠지면 400이 난다
     conversationCount: w.conversationCount,
     longConversationCount: w.longConversationCount,
     codeCount: w.codeCount,
