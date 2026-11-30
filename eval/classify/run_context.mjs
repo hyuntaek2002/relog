@@ -10,6 +10,7 @@ import { parseConversationsJson } from '../../web/src/parser/chatgpt.ts'
 import { normalizeConversations } from '../../web/src/parser/normalize.ts'
 import { SEED_TEXTS, SEED_TYPES, FINE_TYPES } from '../../web/src/classify/classifier.ts'
 import { trainLinear } from './linear.mjs'
+import { trainTfidf } from '../../web/src/classify/tfidf.ts'
 
 const flag = (k) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3)
 const [zip, csv, xzip, xcsv] = process.argv.slice(2).filter((a) => !a.startsWith('--'))
@@ -27,7 +28,10 @@ function load(zipPath, csvPath, okOnly) {
   // 라벨이 있는 대화의 발화 전부(문맥 필요·라벨 없음도 문맥으로는 쓴다). type이 평가 대상이면 gold.
   return utts.filter((u) => convSet.has(u.conversationId)).map((u) => ({ conversationId: u.conversationId, messageId: u.messageId, idx: u.idx, text: u.text, gold: C.includes(label.get(u.messageId)) ? label.get(u.messageId) : null }))
 }
-const pub = load(zip, csv, false), rare = load(xzip, xcsv, false).filter((x) => x.gold)
+// 보강 zip·CSV는 쉼표로 여러 개 줄 수 있다(학습에만). 공개 표본과 같은 대화는 빼서 교차 검증에 새지 않게 한다
+const pub = load(zip, csv, false), pubConv = new Set(pub.map((x) => x.conversationId))
+const xcsvs = xcsv.split(',')
+const rare = xzip.split(',').flatMap((z, i) => load(z, xcsvs[i], false)).filter((x) => x.gold && !pubConv.has(x.conversationId))
 const testZip = flag('test-zip'), test = testZip ? load(testZip, flag('test-csv'), true) : []
 
 // ---------- 임베딩(캐시: messageId → 벡터) ----------
@@ -59,22 +63,8 @@ if (MODEL2) console.log(`두 모델 이어 붙이기: ${MODEL} + ${MODEL2} (${pu
 // ---------- A: TF-IDF(문자 1~3gram) + 소프트맥스, 확률을 낸다(run_abc.mjs와 같은 계산) ----------
 let seed = 7
 const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296 }
-const ngrams = (text) => { const t = text.toLowerCase().replace(/\s+/g, ' '), out = []; for (const n of [1, 2, 3]) for (let i = 0; i + n <= t.length; i++) out.push(t.slice(i, i + n)); return out }
-function trainA(texts, ys) {
-  const df = new Map()
-  for (const d of texts) for (const g of new Set(ngrams(d))) df.set(g, (df.get(g) ?? 0) + 1)
-  const vocab = new Map([...df].filter(([, c]) => c >= 2).map(([g], i) => [g, i]))
-  const idf = new Float32Array(vocab.size)
-  for (const [g, i] of vocab) idf[i] = Math.log((1 + texts.length) / (1 + df.get(g))) + 1
-  const vec = (text) => { const v = new Map(); for (const g of ngrams(text)) { const i = vocab.get(g); if (i != null) v.set(i, (v.get(i) ?? 0) + 1) } let n = 0; for (const [i, c] of v) { const w = (1 + Math.log(c)) * idf[i]; v.set(i, w); n += w * w } n = Math.sqrt(n) || 1; for (const [i, w] of v) v.set(i, w / n); return v }
-  const W = C.map(() => new Float32Array(vocab.size)), b = new Float32Array(C.length), X = texts.map(vec), yi = ys.map((y) => C.indexOf(y)), order = X.map((_, i) => i)
-  const probs = (x) => { const z = C.map((_, k) => { let s = b[k]; for (const [f, v] of x) s += W[k][f] * v; return s }); const mx = Math.max(...z), e = z.map((s) => Math.exp(s - mx)), Z = e.reduce((a, c) => a + c, 0); return e.map((s) => s / Z) }
-  for (let ep = 0; ep < 40; ep++) {
-    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [order[i], order[j]] = [order[j], order[i]] }
-    for (const i of order) { const p = probs(X[i]); for (let k = 0; k < C.length; k++) { const g = p[k] - (k === yi[i] ? 1 : 0); b[k] -= 0.5 * g; for (const [f, v] of X[i]) W[k][f] -= 0.5 * (g * v + 1e-4 * W[k][f]) } }
-  }
-  return (text) => probs(vec(text))
-}
+// 학습 코드는 제품 자료 만들기와 같은 모듈(web/src/classify/tfidf.ts). rnd 상태는 이 스크립트 안에서 이어진다
+const trainA = (texts, ys) => trainTfidf(texts, ys, C, rnd).probs
 // D: 선형 분류기 확률(클래스 순서를 C에 맞춘다)
 const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s }
 const probsD = (m, v) => { const z = C.map((c) => { const k = m.classes.indexOf(c); return k < 0 ? -Infinity : m.b[k] + dot(m.W[k], v) }); const mx = Math.max(...z), e = z.map((s) => Math.exp(s - mx)), Z = e.reduce((a, c) => a + c, 0); return e.map((s) => s / Z) }
@@ -146,6 +136,13 @@ const ev = (pred) => { const ids = pubIdx.filter((i) => pub[i].gold); return met
 console.log(`공개 표본 5겹 교차 검증 (평가 ${pubIdx.filter((i) => pub[i].gold).length}건, 보강 ${rare.length}건은 학습에만)`)
 CONFIGS.forEach((c, ci) => console.log(line(cname(c), ev(predCV[ci]))))
 console.log(line('학습 겹 안에서 고른 설정', ev(nested)) + '\n  겹별 선택: ' + picked.join(' / '))
+// --detail: 공개 표본도 제품 설정(A 0 · 대화 평균 ×0.5)의 종류별 정답 수·정밀도·재현율(합친 뒤 기준)
+if (process.argv.includes('--detail')) {
+  const ci = CONFIGS.findIndex((c) => c.beta === 0 && c.mode === 'conv' && c.lam === 0.5), m = ev(predCV[ci])
+  const ids = pubIdx.filter((i) => pub[i].gold), mg = (x) => MERGE.get(x) ?? x
+  console.log('공개 종류별(정답 수 | 예측 수 | 정밀도 | 재현율 | F1)')
+  for (const c of C) if (m.r[c].ng || ids.some((i) => mg(predCV[ci][i]) === c)) console.log(`  ${c.padEnd(12)} ${String(m.r[c].ng).padStart(4)} | ${String(ids.filter((i) => mg(predCV[ci][i]) === c).length).padStart(4)} | ${m.r[c].P.toFixed(2)} | ${m.r[c].R.toFixed(2)} | ${m.r[c].F.toFixed(2)}`)
+}
 
 // ---------- 외부 라벨 평가(학습: 공개 표본 전체 + 보강) ----------
 if (test.length) {

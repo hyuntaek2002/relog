@@ -1,5 +1,7 @@
 import { pipeline, env, type FeatureExtractionPipeline } from '@huggingface/transformers'
-import { CLASSIFIER_VERSION, SEED_TEXTS, SEED_TYPES, SEED_VERSION, TaskClassifier, labeledFor, linearWithContext, toTask, type Prediction } from '../classify/classifier.ts'
+import { CONTEXT_WEIGHT, SEED_TEXTS, SEED_TYPES, TaskClassifier, classifierVersionFor, labeledFor, linearWithContext, toTask, type Prediction } from '../classify/classifier.ts'
+import { tfidfScorer, type TfidfModel } from '../classify/tfidf.ts'
+import tfidfModel from '../classify/tfidf-model.json' with { type: 'json' }
 
 import { installFetchAudit, setAuditProbes, takeAuditRecords, type NetRecord } from './netaudit.ts'
 import { STATIC_MODEL_ID, StaticEmbedder, browserLoader } from '../classify/staticEmbed.ts'
@@ -127,7 +129,9 @@ self.onmessage = async (e: MessageEvent<EmbedIn>) => {
       knn.push(toTask(clf.knn(v)))
     }
     // D + 같은 대화 문맥(cls-0.4.0). 모델은 세부 8가지로 고르고, 화면·추천용 6가지로 합친다(cls-0.5.0)
-    const linear: Prediction[] = linearWithContext(clf, texts.map((_, i) => row(data, dim, i)), e.data.conversationIds).map(toTask)
+    // cls-0.6.0: A(TF-IDF, 공개 표본으로 만든 글자 조각 자료) 확률을 섞는다. 계산은 이 워커 안에서만
+    const tfidf = tfidfScorer(tfidfModel as TfidfModel)
+    const linear: Prediction[] = linearWithContext(clf, texts.map((_, i) => row(data, dim, i)), e.data.conversationIds, CONTEXT_WEIGHT, { classes: tfidfModel.classes, probs: texts.map(tfidf) }).map(toTask)
     // 다시 말한 지시 찾기는 제품에서 뺐다(2026-11-24). 대신 플러그인 후보 설명을 같은 모델로 임베딩해 '내 대화와 비슷한 순'에 쓴다
     const plugins = e.data.plugins?.length ? await embedAll(pipe, prep(model, e.data.plugins, 'passage: ')) : { data: new Float32Array(0), dim }
     post(
@@ -141,7 +145,7 @@ self.onmessage = async (e: MessageEvent<EmbedIn>) => {
         embedMs: Math.round(performance.now() - t1),
         pluginVecs: plugins.data,
         modelVersion: `${model}@q8/${device}`,
-        classifierVersion: `${CLASSIFIER_VERSION}+${SEED_VERSION}${extra ? '+' + extra.version : ''}`,
+        classifierVersion: classifierVersionFor(model),
         detectorVersion: DETECTOR_OFF,
         net: allRecords(),
       },

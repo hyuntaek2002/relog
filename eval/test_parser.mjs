@@ -536,7 +536,7 @@ console.log('ledger ok')
 {
   const { TaskClassifier, LABELED, labeledFor, SEED_TYPES, CLASSIFIER_VERSION } = await import('../web/src/classify/classifier.ts')
   const FINE = [...new Set(SEED_TYPES)]
-  assert.equal(CLASSIFIER_VERSION, 'cls-0.5.0')
+  assert.equal(CLASSIFIER_VERSION, 'cls-0.6.0')
   assert.equal(LABELED.dim, 1024); assert.deepEqual(Object.keys(LABELED.sums).sort(), [...FINE, 'other'].sort())
   assert.deepEqual([...LABELED.linear.classes].sort(), [...FINE, 'other'].sort(), '선형 분류기는 세부 8유형 + 기타')
   assert.ok(LABELED.linear.W.length === 9 && LABELED.linear.b.length === 9 && LABELED.linear.W.every((r) => r.length === LABELED.dim && r.every((x) => Number.isFinite(x))))
@@ -646,18 +646,37 @@ console.log('ledger ok')
   console.log('chatgpt plugin list ok')
 }
 
-// D + 같은 대화 문맥(cls-0.4.0): 애매한 메시지는 같은 대화 다른 메시지 쪽으로 기울고, 대화에 혼자면 D와 같다
+// D(+A) + 같은 대화 문맥(cls-0.4.0, 0.6.0부터 A 0.25·문맥 ×1): 애매한 메시지는 같은 대화 다른 메시지 쪽으로 기울고, 대화에 혼자면 D와 같다
 {
-  const { TaskClassifier, linearWithContext, CONTEXT_WEIGHT } = await import('../web/src/classify/classifier.ts')
+  const { TaskClassifier, linearWithContext, CONTEXT_WEIGHT, TFIDF_WEIGHT, classifierVersionFor } = await import('../web/src/classify/classifier.ts')
   const v = (x, y) => new Float32Array([x, y])
   const lin = { classes: ['coding', 'writing'], W: [[4, 0], [0, 4]], b: [0, 0] }
   const clf = new TaskClassifier([v(1, 0), v(0, 1)], ['coding', 'writing'], undefined, { sums: {}, linear: lin })
   const vecs = [v(0.55, 0.45), v(0, 1), v(0, 1), v(0.55, 0.45)] // 앞 셋은 같은 대화, 마지막은 혼자
-  const out = linearWithContext(clf, vecs, ['a', 'a', 'a', 'b'])
+  const out = linearWithContext(clf, vecs, ['a', 'a', 'a', 'b'], 0.5)
   assert.equal(clf.linear(vecs[0]).type, 'coding', '혼자 보면 코딩')
   assert.equal(out[0].type, 'writing', '같은 대화가 글쓰기면 글쓰기로')
   assert.equal(out[3].type, 'coding', '대화에 혼자면 D 그대로')
-  assert.equal(CONTEXT_WEIGHT, 0.5)
+  assert.equal(CONTEXT_WEIGHT, 1); assert.equal(TFIDF_WEIGHT, 0.25)
+  // A 섞기: D가 살짝 코딩(0.55)인 혼자 메시지도 A가 글쓰기를 강하게 말하면 글쓰기로. 클래스 이름으로 맞춘다(순서 무관)
+  const a = { classes: ['writing', 'coding', 'other'], probs: vecs.map(() => [0.95, 0.05, 0]) }
+  assert.equal(linearWithContext(clf, [vecs[3]], ['b'], 1, { ...a, probs: [a.probs[0]] }, 0.5)[0].type, 'writing')
+  assert.equal(linearWithContext(clf, [vecs[3]], ['b'], 1, { ...a, probs: [a.probs[0]] }, 0)[0].type, 'coding', '비중 0이면 D 그대로')
+  // TF-IDF 학습·자료: 학습과 자료로 낸 확률이 같고, 같은 seed면 결과가 같다(결정적)
+  const { trainTfidf, tfidfScorer, ngrams } = await import('../web/src/classify/tfidf.ts')
+  assert.deepEqual(ngrams('Ab c'), ['a', 'b', ' ', 'c', 'ab', 'b ', ' c', 'ab ', 'b c'])
+  const mk = () => { let s = 7; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296 } }
+  const T = ['코드 고쳐줘 에러', '함수 에러 코드', '보고서 글 써줘', '글 다듬어 보고서', '코드 리뷰 에러', '보고서 요약 글']
+  const Y = ['coding', 'coding', 'writing', 'writing', 'coding', 'writing']
+  const t1 = trainTfidf(T, Y, ['coding', 'writing'], mk()), t2 = trainTfidf(T, Y, ['coding', 'writing'], mk())
+  assert.deepEqual(t1.model.W, t2.model.W, '같은 seed면 같은 가중치')
+  const sc = tfidfScorer(t1.model), p = sc('에러 난 코드')
+  assert.ok(p[0] > p[1], '코드 쪽'); assert.ok(Math.abs(p[0] - t1.probs('에러 난 코드')[0]) < 1e-6, '자료로 낸 확률 = 학습 확률')
+  const prod = JSON.parse(fs.readFileSync(new URL('../web/src/classify/tfidf-model.json', import.meta.url), 'utf8'))
+  // 서버(SnapshotDto)는 분류 버전을 40자까지만 받는다
+  for (const m of ['Xenova/multilingual-e5-large', 'Xenova/multilingual-e5-small', 'none']) assert.ok(classifierVersionFor(m).length <= 40, classifierVersionFor(m))
+  assert.equal(prod.version, 'tfidf-0.1.0'); assert.equal(prod.classes.length, 9); assert.ok(prod.W.every((r) => r.length === prod.grams.length) && prod.idf.length === prod.grams.length)
+  assert.ok(prod.grams.every((g) => g.length <= 3), '글자 조각은 3글자 이하(원문 문장이 들어가지 않음)')
   assert.ok(out.every((p) => p.score > 0 && p.score <= 1))
   const noW = new TaskClassifier([v(1, 0), v(0, 1)], ['coding', 'writing'])
   assert.equal(linearWithContext(noW, [v(1, 0)], ['a'])[0].type, 'coding', '가중치 없으면 B로')

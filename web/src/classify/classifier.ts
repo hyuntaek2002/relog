@@ -11,8 +11,10 @@ import labeledSmall from './labeled-centroids-small.json' with { type: 'json' }
 // 0.5.0: 화면·추천의 대화 종류를 8가지에서 6가지로 합침(업무 문서 → 글·문서, 정보 탐색 → 정보·학습). 라벨을 붙이는 사람도 경계가 헷갈렸던 두 쌍.
 //   모델은 지금처럼 8가지로 학습·예측하고, 고른 결과만 합친다(toTask). 6가지로 다시 학습하면 공개 표본 정확도가 0.747 → 0.716으로 더 낮았다.
 // 근거(docs/measurements.md 2026-11-18 "대화 종류 합치기"): 본인 라벨 정확도 0.665 → 0.711, 공개 표본 0.719 → 0.747.
-export const CLASSIFIER_VERSION = 'cls-0.5.0'
-export const CONTEXT_WEIGHT = 0.5
+// 0.6.0: D 확률에 A(TF-IDF, tfidf-model.json) 확률을 0.25 비중으로 섞고, 문맥 가중을 0.5 → 1로(docs/measurements.md 2026-11-24)
+export const CLASSIFIER_VERSION = 'cls-0.6.0'
+export const CONTEXT_WEIGHT = 1
+export const TFIDF_WEIGHT = 0.25
 // 라벨된 공개 표본의 유형별 임베딩 합과 선형 분류기 가중치(원문 없음). 이 파일을 만든 모델로 임베딩했을 때만 쓴다.
 export interface LinearModel { classes: string[]; W: number[][]; b: number[] } // 점수 = b[k] + W[k]·v
 type Labeled = { version: string; model: string; dim: number; counts: Record<string, number>; sums: Record<string, number[]>; linear?: LinearModel }
@@ -32,6 +34,9 @@ export const TASK_LABELS: Record<TaskType, string> = { coding: '코딩', writing
 export const MERGED_TYPES: Record<string, TaskType> = { work_doc: 'writing', search: 'learning' }
 export const foldTask = (t: string): string => MERGED_TYPES[t] ?? t
 export const SEED_VERSION = seed.version
+// 기록·집계에 남기는 분류 버전. 서버가 40자까지만 받으므로(SnapshotDto) TF-IDF 자료 버전은 붙이지 않는다.
+// tfidf-model.json을 다시 만들면 CLASSIFIER_VERSION을 올린다.
+export const classifierVersionFor = (model: string) => [CLASSIFIER_VERSION, SEED_VERSION, labeledFor(model)?.version].filter(Boolean).join('+')
 
 // 예시 발화를 평탄화. 임베딩은 호출 측에서 같은 순서로 만든다.
 export const SEED_TEXTS: string[] = FINE_TYPES.flatMap((t) => seed.types[t].examples)
@@ -127,10 +132,17 @@ export class TaskClassifier {
   }
 }
 
-// D + 문맥: 각 메시지 확률에 같은 대화 나머지 메시지의 평균 확률을 lam배 더해 고른다. 대화에 메시지가 하나뿐이면 D와 같다.
-export function linearWithContext(clf: TaskClassifier, vecs: Float32Array[], convIds: string[], lam = CONTEXT_WEIGHT): FinePrediction[] {
-  const ps = vecs.map((v) => clf.linearProbs(v))
-  if (ps.some((p) => !p)) return vecs.map((v) => clf.linear(v)) // 가중치 없음 → B로 대신
+// A(TF-IDF) 확률: classes 순서의 확률 배열들(메시지 순서). cls-0.6.0부터 D 확률에 TFIDF_WEIGHT 비중으로 섞는다
+export interface ExtraProbs { classes: string[]; probs: number[][] }
+
+// D(+A) + 문맥: 각 메시지 확률(D에 A를 beta 비중으로 섞은 것)에 같은 대화 나머지 메시지의 평균 확률을 lam배 더해 고른다. 대화에 메시지가 하나뿐이면 문맥 없음과 같다.
+export function linearWithContext(clf: TaskClassifier, vecs: Float32Array[], convIds: string[], lam = CONTEXT_WEIGHT, extra?: ExtraProbs, beta = TFIDF_WEIGHT): FinePrediction[] {
+  const ps0 = vecs.map((v) => clf.linearProbs(v))
+  if (ps0.some((p) => !p)) return vecs.map((v) => clf.linear(v)) // 가중치 없음 → B로 대신
+  const ps = !extra ? ps0 : ps0.map((p, i) => {
+    const a = p!.classes.map((c) => { const k = extra.classes.indexOf(c); return k < 0 ? 0 : extra.probs[i][k] })
+    return { classes: p!.classes, p: p!.p.map((x, k) => (1 - beta) * x + beta * a[k]) }
+  })
   const sum = new Map<string, number[]>(), cnt = new Map<string, number>()
   ps.forEach((p, i) => {
     const s = sum.get(convIds[i]) ?? p!.p.map(() => 0)
