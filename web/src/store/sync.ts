@@ -8,6 +8,7 @@ import type { Mark } from './marks'
 // 대화 내용·임베딩·플랫폼 계정 정보를 담을 필드가 없다. 서버 주소는 빌드 시 VITE_API_BASE, 기본은 로컬 개발 서버.
 export const API_BASE: string = (import.meta.env?.VITE_API_BASE as string | undefined) || 'http://localhost:8080' // 빈 값이면 로컬 개발 서버
 const TOKEN_KEY = 'relog-token'
+export const SIGNED_OUT = 'relog-signed-out' // 쓰던 중에 서버가 토큰을 거절했을 때(만료 등) 알리는 이벤트
 
 export const getToken = () => { try { return localStorage.getItem(TOKEN_KEY) } catch { return null } }
 const setToken = (t: string | null) => { try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY) } catch { /* 무시 */ } }
@@ -18,7 +19,11 @@ async function call<T>(path: string, init: RequestInit = {}, auth = true): Promi
   if (auth && token) headers.Authorization = `Bearer ${token}`
   let r: Response
   try { r = await fetch(API_BASE + path, { ...init, headers }) } catch { throw new Error('서버에 연결하지 못했습니다') }
-  if (r.status === 401) { if (auth) setToken(null); throw new Error(auth ? '로그인이 필요합니다' : '이메일이나 비밀번호가 맞지 않습니다') }
+  if (r.status === 401) {
+    // 늦게 온 옛 요청의 401이 새로 로그인한 토큰을 지우지 않게 한다
+    if (auth && token && getToken() === token) { setToken(null); window.dispatchEvent(new Event(SIGNED_OUT)) }
+    throw new Error(auth ? '로그인이 필요합니다' : '이메일이나 비밀번호가 맞지 않습니다')
+  }
   const body = r.status === 204 ? null : await r.json().catch(() => null)
   if (!r.ok) throw new Error((body && body.error) || `서버 오류 ${r.status}`)
   return body as T
@@ -32,7 +37,12 @@ export async function login(email: string, password: string) {
   const { token } = await call<{ token: string }>('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }, false)
   setToken(token)
 }
-export const logout = () => setToken(null)
+// 브라우저의 토큰을 바로 지우고 서버에서도 무효로 한다. 서버에 닿지 못하면 그 토큰은 만료될 때까지 남는다
+export async function logout() {
+  const token = getToken()
+  setToken(null)
+  if (token) await fetch(API_BASE + '/api/me/token', { method: 'DELETE', headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(5000) }).catch(() => {})
+}
 
 // PeriodSnapshot → 서버 DTO. 키는 서버 열거형과 같다(coding|writing|learning|work_doc|search|ideation|translation|chat|other).
 export function toDto(w: PeriodSnapshot, version: AnalysisVersion) {

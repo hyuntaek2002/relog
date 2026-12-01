@@ -23,11 +23,13 @@ public class BearerTokenFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain) throws ServletException, IOException {
         String h = req.getHeader("Authorization");
         if (h != null && h.startsWith("Bearer ")) {
-            auth.byToken(h.substring(7).trim()).ifPresent(u ->
+            auth.byToken(token(h)).ifPresent(u ->
                     SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(u, null, List.of())));
         }
         chain.doFilter(req, res);
     }
+
+    static String token(String header) { return header.substring(7).trim(); }
 
     /** 컨트롤러에서 현재 사용자 꺼내기 */
     public static UserAccount current() {

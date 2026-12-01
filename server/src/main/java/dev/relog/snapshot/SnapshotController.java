@@ -4,6 +4,7 @@ import dev.relog.auth.BearerTokenFilter;
 import dev.relog.auth.UserAccount;
 import dev.relog.common.Json;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -15,6 +16,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/snapshots")
 public class SnapshotController {
+    static final int MAX_PER_USER = 2000; // 한 번에 보낼 수 있는 520주보다 크다. 넘으면 가장 오래전에 보낸 것부터 지운다
     private final SnapshotRepository snapshots;
     private final RestatementStatRepository stats;
 
@@ -45,6 +47,12 @@ public class SnapshotController {
             s.repeatedQuestion = d.restatement().repeatedQuestion(); s.misunderstanding = d.restatement().misunderstanding();
             s.perTask = Json.write(d.restatement().perTask());
             stats.save(s);
+        }
+        List<Long> over = snapshots.idsNewestFirst(me, PageRequest.of(1, MAX_PER_USER)); // 둘째 쪽 = 한도를 넘은 것
+        if (!over.isEmpty()) {
+            stats.deleteBySnapshotIdIn(over);
+            stats.flush(); // 딸린 통계를 먼저 지워야 스냅샷을 지울 수 있다
+            snapshots.deleteAllByIdInBatch(over);
         }
         return Map.of("created", created, "updated", updated);
     }

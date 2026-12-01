@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { getToken, login, logout, me, register } from '../store/sync'
+import { getToken, login, logout, me, register, SIGNED_OUT } from '../store/sync'
 import MyRecords from '../store/MyRecords'
 
 // 로그인해야 쓸 수 있게 막는 화면(2026-11-18 결정: 서버 없는 배포판도 포함). 가입·로그인에는 이메일과 비밀번호만 쓰고,
@@ -9,16 +9,24 @@ type State = { kind: 'checking' } | { kind: 'out'; msg?: string } | { kind: 'off
 export default function AuthGate({ children }: { children: ReactNode }) {
   const [st, setSt] = useState<State>({ kind: 'checking' })
   const [mine, setMine] = useState(false) // 내 기록 펼침
+  const [expired, setExpired] = useState(false) // 쓰던 중 로그인이 풀림(만료, 다른 기기에서 로그인). 분석 화면이 사라지지 않게 안내만 띄운다
   const check = () => {
     if (!getToken()) { setSt({ kind: 'out' }); return }
     setSt({ kind: 'checking' })
     me().then((w) => setSt({ kind: 'in', email: w.email, createdAt: w.createdAt })).catch((e: Error) => setSt(getToken() ? { kind: 'offline' } : { kind: 'out', msg: e.message }))
   }
   useEffect(check, [])
+  useEffect(() => {
+    const on = () => setExpired(true)
+    window.addEventListener(SIGNED_OUT, on)
+    return () => window.removeEventListener(SIGNED_OUT, on)
+  }, [])
 
   if (st.kind === 'in') return (
     <>
-      <div className="authbar"><span className="logo">re<i>log</i></span><span>{st.email}</span><button onClick={() => setMine(!mine)}>{mine ? '내 기록 닫기' : '내 기록'}</button><button onClick={() => { logout(); setMine(false); setSt({ kind: 'out' }) }}>로그아웃</button></div>
+      <div className="authbar"><span className="logo">re<i>log</i></span><span>{st.email}</span><button onClick={() => setMine(!mine)}>{mine ? '내 기록 닫기' : '내 기록'}</button><button onClick={() => { logout(); setMine(false); setSt({ kind: 'out' }) }}>로그아웃</button>
+        {expired && <p className="err" style={{ flexBasis: '100%', margin: 0 }} role="alert">로그인이 풀려 기록과 표시가 계정에 저장되지 않습니다. 새로고침해 다시 로그인해 주세요. 파일은 다시 분석해야 합니다.</p>}
+      </div>
       {mine && <main className="myrec-wrap"><MyRecords email={st.email} createdAt={st.createdAt} /></main>}
       {children}
     </>
@@ -29,7 +37,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       <p className="sub">대화 내용은 이 브라우저 안에서만 분석합니다.</p>
       {st.kind === 'checking' && <p className="detail">로그인 상태를 확인하고 있습니다.</p>}
       {st.kind === 'offline' && <p className="err">서버에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요. <button onClick={check}>다시 시도</button></p>}
-      {st.kind === 'out' && <AuthForm initialMsg={st.msg} onDone={check} />}
+      {st.kind === 'out' && <AuthForm initialMsg={st.msg} onDone={() => { setExpired(false); check() }} />}
     </main>
   )
 }

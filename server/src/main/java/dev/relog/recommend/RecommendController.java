@@ -8,6 +8,7 @@ import dev.relog.feedback.FeedbackEntity;
 import dev.relog.feedback.FeedbackRepository;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -34,6 +35,7 @@ public class RecommendController {
         public record Answer(@DecimalMin("0") double avgTokens, @DecimalMin("0") double ratio) {}
     }
 
+    static final int MAX_PER_USER = 300; // 넘으면 오래된 것부터 지운다
     private final CatalogService catalog;
     private final RecommendationRepository repo;
     private final FeedbackRepository feedback;
@@ -60,6 +62,7 @@ public class RecommendController {
             e.ruleVersion = RecommendEngine.RULE_VERSION; e.catalogVersion = catalog.version();
             repo.save(e);
         }
+        repo.deleteAllByIdInBatch(repo.idsNewestFirst(me, PageRequest.of(1, MAX_PER_USER))); // 둘째 쪽 = 한도를 넘은 것
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("ruleVersion", RecommendEngine.RULE_VERSION);
         out.put("catalogVersion", catalog.version());

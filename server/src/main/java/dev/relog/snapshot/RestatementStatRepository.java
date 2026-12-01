@@ -8,4 +8,5 @@ import java.util.Optional;
 public interface RestatementStatRepository extends JpaRepository<RestatementStatEntity, Long> {
     Optional<RestatementStatEntity> findBySnapshot(UsageSnapshotEntity snapshot);
     void deleteBySnapshotUser(UserAccount user);
+    void deleteBySnapshotIdIn(java.util.List<Long> snapshotIds);
 }

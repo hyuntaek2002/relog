@@ -27,7 +27,7 @@ export default function SyncPanel({ weeks, version, snapshot, ctx, onServer }: {
     try { setMsg((await f()) ?? `${label} 완료`) } catch (e) { setMsg(`${label} 실패: ${(e as Error).message}`) } finally { setBusy(false) }
   }
   const refresh = () => me().then(setWho).catch(() => setWho(null))
-  const signOut = () => { logout(); location.reload() } // 로그인해야 쓰는 화면이라 로그인 화면으로 돌아간다
+  const signOut = () => logout().then(() => location.reload()) // 로그인해야 쓰는 화면이라 로그인 화면으로 돌아간다
 
   // 집계 전송 → 서버 추천 순서. 추천은 서버가 계산한 값을 화면에 쓴다.
   async function sync() {
