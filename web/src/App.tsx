@@ -145,7 +145,7 @@ export default function App() {
     setLedger([]); setWeeks([]); setFeedback({}); setStorageMode('none'); setRecords([])
   }
   function onClearRecords() {
-    if (!confirm('저장된 분석 기록(요약 숫자, 추천 이름, 쓰고 있음 표시)을 모두 지웁니다. 서버 동기화 중이면 서버 기록도 지웁니다. 계속할까요?')) return
+    if (!confirm('분석 기록(요약 숫자, 추천 이름, 기록에 담긴 쓰고 있음 표시)을 이 브라우저와 로그인한 계정에서 모두 지웁니다. 직접 누른 사용 표시와 피드백, 서버에 보낸 집계는 그대로 남습니다. 계속할까요?')) return
     clearRecords(); setRecords([]); setPrevSel(0)
     if (getToken()) deleteServerRecords().catch(() => {})
   }
