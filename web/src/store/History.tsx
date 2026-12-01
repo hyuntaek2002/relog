@@ -18,7 +18,7 @@ export default function History({ cur, prevs, sel, onSel, cmp, installed, onClea
   cur: AnalysisRecord; prevs: AnalysisRecord[]; sel: number; onSel: (i: number) => void; cmp: TaskCompare | null; installed: string[]; onClear: () => void
 }) {
   const prev = prevs[sel]
-  if (!prev) return <p className="detail">이번 분석을 기록했습니다({day(cur.savedAt)}). 다음에 새 내보내기를 올리면 지금과 비교해 보여 줍니다.</p>
+  if (!prev) return <p className="detail">첫 기록입니다. 다음 분석부터 비교합니다.</p>
   const newMsgs = cmp?.habits.after.ok ?? 0
   const now = new Set([...cur.rx, ...cur.plugins])
   const using = new Set(cur.applied ?? [])
@@ -28,11 +28,10 @@ export default function History({ cur, prevs, sel, onSel, cmp, installed, onClea
   return (
     <div>
       <p className="detail">
-        지난 기록{' '}
-        <select value={sel} onChange={(e) => onSel(Number(e.target.value))}>
+        <select aria-label="비교할 지난 기록" value={sel} onChange={(e) => onSel(Number(e.target.value))}>
           {prevs.map((r, i) => <option key={r.savedAt} value={i}>{day(r.savedAt)} 분석 (~{day(r.lastAt)})</option>)}
         </select>
-        {' '}→ 지금(~{day(cur.lastAt)}). 그 뒤 내 메시지 {newMsgs}개.
+        {' '}→ 지금 (~{day(cur.lastAt)})
         <Help text="저장하는 것은 분석할 때의 숫자와 추천한 항목 이름, 쓰고 있음 표시뿐이고 대화 내용은 없습니다. 변화는 지금 분석을 지난 기록의 마지막 메시지 날짜로 나눠, 같은 방식으로 앞뒤를 잽니다. 변한 이유는 판정하지 않습니다." />
       </p>
       <table>
@@ -45,11 +44,11 @@ export default function History({ cur, prevs, sel, onSel, cmp, installed, onClea
         </tbody>
       </table>
       {cmp && newMsgs > 0
-        ? <><p className="label">지난 기록 전 → 후</p><p className="detail">{habitText(cmp.habits.before, cmp.habits.after)}</p><CompareTable cmp={cmp} before="전" after="후" /></>
-        : <p className="detail">지난 기록 뒤로 새 메시지가 없어 변화는 아직 잴 수 없습니다.</p>}
+        ? <><p className="label">전 → 후</p><p className="detail">{habitText(cmp.habits.before, cmp.habits.after)}</p><CompareTable cmp={cmp} before="전" after="후" /></>
+        : <p className="detail">지난 기록 뒤 새 메시지 없음</p>}
       {was.length > 0 && (
         <>
-          <p className="label">지난번 추천은 지금<Help text="'쓰고 있음'은 직접 표시한 항목입니다. 그 항목 때문에 대화 습관이 바뀌었다고 판정하지는 않습니다." /></p>
+          <p className="label">지난 추천<Help text="'쓰고 있음'은 직접 표시한 항목입니다. 그 항목 때문에 대화 습관이 바뀌었다고 판정하지는 않습니다." /></p>
           <ul className="history">
             {was.map((w) => (
               <li key={w.key}>
@@ -66,13 +65,13 @@ export default function History({ cur, prevs, sel, onSel, cmp, installed, onClea
   )
 }
 
-/** 추천 카드 안 효과 칸: 위 줄은 '지난 기록 뒤 [쓰고 있음]', 아래 줄에 대화 습관 변화와 날짜를 작게 */
+/** 추천 카드 안 효과 칸: 위 줄은 '지난 기록 뒤 [쓰고 있음]', 아래 줄은 대화 습관 변화(날짜는 변화 탭에 있다) */
 export function RepeatLine({ note }: { note?: RepeatNote }) {
   if (!note) return null
   return (
     <div className="eff">
       <p className="eff-top"><span>지난 기록 뒤</span>{note.applied && <span className="tag have">쓰고 있음</span>}{!note.habits && <span className="eff-badge">잴 메시지 부족</span>}</p>
-      <p className="eff-sub">{day(note.since)} 기록에서도 추천{note.habits && ` · ${habitText(note.habits.before, note.habits.after)}`}</p>
+      {note.habits && <p className="eff-sub">{habitText(note.habits.before, note.habits.after)}</p>}
     </div>
   )
 }

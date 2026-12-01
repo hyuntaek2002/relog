@@ -5,7 +5,7 @@ import { RepeatLine } from '../store/History'
 import type { RepeatNote } from '../store/records'
 import type { Mark, Marks } from '../store/marks'
 
-// 추천 카드 0~3개: 한 줄 요약 → 무엇을 → 이렇게 하세요(번호) → 작은 주의. 근거 숫자는 펼침. 피드백은 로컬 저장.
+// 추천 카드 0~3개: 무엇을 → 사용 방법(번호). 근거 숫자와 주의는 이유를 누르면 펼친다. 피드백은 로컬 저장.
 export const FEEDBACK_KEY = 'relog-feedback-v1'
 export const loadFeedback = (): FeedbackMap => { try { return JSON.parse(localStorage.getItem(FEEDBACK_KEY) ?? '{}') } catch { return {} } }
 export const saveFeedback = (f: FeedbackMap) => { try { localStorage.setItem(FEEDBACK_KEY, JSON.stringify(f)) } catch { /* 무시 */ } }
@@ -43,9 +43,8 @@ export default function Prescriptions({ items, feedback, onFeedback, installed =
               <span className={p.grade === '핵심' ? 'grade-high' : 'grade-low'}>{p.grade === '핵심' ? '지금 필요' : '참고'}</span>
               {p.pluginName && isInstalled(p.pluginName, installed) && <span className="tag have">{p.pluginName} 이미 설치됨</span>}
             </header>
-            <p className="lead">{p.summary} {p.what}</p>
+            <p className="lead">{p.what}</p>
             <RepeatLine note={notes[p.catalogId]} />
-            <p className="steps-title">이렇게 하세요</p>
             <ol className="rx-steps">
               {steps(p.how).map((s, i) => <li key={i}>{s}</li>)}
             </ol>
@@ -54,20 +53,20 @@ export default function Prescriptions({ items, feedback, onFeedback, installed =
               {FB.map(([f, label, tip]) => (
                 <button key={f} title={tip} className={feedback[p.catalogId] === f ? 'on' : ''} onClick={() => onFeedback(p.catalogId, f)}>{label}</button>
               ))}
-              <button className="link" onClick={() => setOpen((o) => ({ ...o, [p.catalogId]: !o[p.catalogId] }))}>{open[p.catalogId] ? '근거 닫기' : '왜 이걸 추천하나요?'}</button>
+              <button className="link" onClick={() => setOpen((o) => ({ ...o, [p.catalogId]: !o[p.catalogId] }))}>{open[p.catalogId] ? '이유 닫기' : '추천 이유'}</button>
             </p>
             {open[p.catalogId] && (
               <div className="detail">
-                <p>{p.why}</p>
+                <p>{p.summary}</p>
+                {p.signalsUsed.length > 0 && <p>{p.signalsUsed.join(' · ')}</p>}
                 <p>{p.caveat}</p>
-                <ul>{p.signalsUsed.map((s) => <li key={s}>{s}</li>)}</ul>
               </div>
             )}
           </article>
         ))}
       </div>
       {onMark && usingRx.length > 0 && (
-        <p className="detail">쓰고 있다고 표시해 추천에서 뺀 것: {usingRx.map((c) => (
+        <p className="detail">쓰고 있음: {usingRx.map((c) => (
           <span key={c.id} className="using-item">{c.name} <button className="link" onClick={() => onMark(c.id, 'using')}>되돌리기</button></span>
         ))}</p>
       )}

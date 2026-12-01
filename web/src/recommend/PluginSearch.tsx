@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
+import Help from '../ui/Help'
 import { isInstalled, type PluginPlatform } from './taskPluginRules'
 
 // 플러그인 찾기: 추천과 별개로 사용자가 카테고리·검색어로 직접 고른다. 데이터는 날짜가 박힌 정적 파일(public/)을 펼칠 때만 내려받는다.
 // 설치는 여기서 하지 않고 Claude 앱 탐색 탭(카테고리 바로 가기)이나 ChatGPT 디렉터리(플러그인 페이지)에서 사용자가 직접 한다.
 import { filterPlugins, fmtInstalls, PLUGIN_FILES, PLUGIN_FORMAT, type PluginFile } from './pluginSearchRules'
-const PAGE = 40
+const PAGE = 4 // 목록이 화면을 다 차지하지 않게 조금씩 보여 준다. 나머지는 검색이나 더 보기로 찾는다
 
 export default function PluginSearch({ installed = [], platform = 'claude' }: { installed?: string[]; platform?: PluginPlatform }) {
   const [data, setData] = useState<PluginFile | null>(null)
@@ -33,7 +34,7 @@ export default function PluginSearch({ installed = [], platform = 'claude' }: { 
               {cats.map(([slug, label]) => <option key={slug} value={slug}>{label}</option>)}
             </select>
           </p>
-          <p className="detail">{rows.length.toLocaleString()}개 · {platform === 'claude' ? `설치 수 많은 순 · ${data.fetchedAt} 기준. 카테고리는 탐색 탭 상위 100개까지만 있습니다.` : `디렉터리 표시 순 · ${data.fetchedAt} 기준. ChatGPT와 Codex에서 같은 이름으로 설치합니다. 설명은 디렉터리의 영문 그대로입니다.`}</p>
+          <p className="detail">{rows.length.toLocaleString()}개<Help text={platform === 'claude' ? `설치 수 많은 순 · ${data.fetchedAt} 기준. 카테고리는 탐색 탭 상위 100개까지만 있습니다.` : `디렉터리 표시 순 · ${data.fetchedAt} 기준. ChatGPT와 Codex에서 같은 이름으로 설치합니다. 설명은 디렉터리의 영문 그대로입니다.`} /></p>
           <ul className="ps-list">
             {rows.slice(0, limit).map((p) => (
               <li key={p.id ?? p.n}>

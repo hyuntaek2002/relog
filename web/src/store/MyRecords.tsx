@@ -47,6 +47,7 @@ export default function MyRecords({ email, createdAt }: { email: string; created
       {err && <p className="err">기록을 불러오지 못했습니다: {err}</p>}
       {rs && rs.length === 0 && <p className="detail">아직 분석 기록이 없습니다. 내보내기 파일을 분석하면 여기에 쌓입니다.</p>}
       {rows.length > 0 && (
+        <div className="table-scroll" role="region" aria-label="내 기록 표" tabIndex={0}>
         <table>
           <thead><tr><th>분석한 날</th><th>서비스</th><th>대화 기간</th><th>대화 · 내 메시지</th><th>직전 기록 뒤</th><th>추천 · 쓰고 있음</th></tr></thead>
           <tbody>
@@ -62,6 +63,7 @@ export default function MyRecords({ email, createdAt }: { email: string; created
             ))}
           </tbody>
         </table>
+        </div>
       )}
       {applied.length > 0 && <p className="detail">쓰고 있음으로 표시한 항목: {applied.map(name).join(', ')}</p>}
     </section>

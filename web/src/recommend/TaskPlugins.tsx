@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { codingSubPlugin, isInstalled, TASK_PLUGIN_MIN_MESSAGES, type PluginPick, type PluginPlatform, type PoolPlugin, type TaskPluginRow } from './taskPluginRules'
+import { codingSubPlugin, isInstalled, type PluginPick, type PluginPlatform, type PoolPlugin, type TaskPluginRow } from './taskPluginRules'
 import { CODING_SUB_LABEL, type CodingSub } from '../classify/codingSub'
 import { SNAPSHOT_LABEL, type SnapshotTask, type UsageSnapshot } from './snapshot'
 import { RepeatLine } from '../store/History'
@@ -48,14 +48,14 @@ function Starter({ task, plugin, note, marks, onMark }: { task: SnapshotTask; pl
   const key = promptKey(task)
   return (
     <details className="tp-starter">
-      <summary>새 {TASK[task]} 채팅 시작 문구</summary>
+      <summary>시작 문구</summary>
       <pre>{text}</pre>
       <RepeatLine note={note} />
       <p className="actions">
         <button onClick={() => navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) }, () => {})}>{copied ? '복사했습니다' : '복사'}</button>
         {onMark && <MarkButtons mark={marks[key]} onMark={(m) => onMark(key, m)} />}
       </p>
-      <p className="detail">[ ] 안을 채워 새 채팅의 첫 메시지로 보내세요. 매번 붙여 넣기 번거로우면 Claude 프로젝트 지침이나 ChatGPT 맞춤 지침(프로젝트 지침)에 한 번 넣어 두어도 됩니다.</p>
+      <p className="detail">[ ] 안을 채워 새 채팅에 붙여 넣으세요.</p>
     </details>
   )
 }
@@ -65,10 +65,10 @@ function AllDialog({ r, installed, marks, onMark, platform }: { r: TaskPluginRow
   const ref = useRef<HTMLDialogElement>(null)
   return (
     <>
-      <button className="link" onClick={() => ref.current?.showModal()}>전체 후보 {r.ranked.length}개 보기</button>
+      <button className="link" onClick={() => ref.current?.showModal()}>전체 {r.ranked.length}개 보기</button>
       <dialog ref={ref} className="tp-dialog" onClick={(e) => { if (e.target === ref.current) ref.current.close() }}>
         <header className="meta"><b>{TASK[r.task]} 플러그인 후보 {r.ranked.length}개</b><button onClick={() => ref.current?.close()}>닫기</button></header>
-        <p className="detail">{r.bySimilarity ? '내 대화와 비슷한 순입니다.' : r.status === 'insufficient' ? '사람이 정한 순입니다(이 종류 메시지가 적어 내 대화와 비교하지 않았습니다).' : '사람이 정한 순입니다.'}{platform === 'claude' && ' 설치 수는 Claude 앱 탐색 탭 2026-11-10 기준입니다.'}</p>
+        <p className="detail">{r.bySimilarity ? '내 대화와 비슷한 순' : '사람이 정한 순'}{platform === 'claude' && ' · 설치 수 2026-11-10 기준'}</p>
         <ol className="tp-list">{r.ranked.map((p, i) => <Row key={p.name} p={p} rank={i + 1} installed={installed} marks={marks} onMark={onMark} showInstalls />)}</ol>
         <details className="detail">
           <summary>설치 방법</summary>
@@ -87,9 +87,9 @@ function Card({ r, codingSub, installed, platform, notes, marks, onMark }: { r: 
   const popular = r.popular.slice(0, TOP)
   const firstInstalled = top.find((p) => isInstalled(p.name, installed))?.name
   return (
-    <article className="tp">
+    <article className="tp" id={`tp-${r.task}`} tabIndex={-1}>
       <header className="meta"><b>{TASK[r.task]}</b><span>메시지 {r.count}개 · {Math.round(r.share * 100)}%</span></header>
-      {r.status === 'none' && <p className="tp-line tp-none">이 종류에 맞는 플러그인은 아직 없습니다. 아래 시작 문구만 써 보세요.</p>}
+      {r.status === 'none' && <p className="tp-line tp-none">맞는 플러그인 없음</p>}
       {top.length > 0 && (
         <div className="tp-sec">
           <p className="tp-label">{r.bySimilarity ? '내 대화와 비슷한 순' : '추천 순'}</p>
@@ -102,7 +102,7 @@ function Card({ r, codingSub, installed, platform, notes, marks, onMark }: { r: 
           <ol className="tp-list">{popular.map((p, i) => <Row key={p.name} p={p} rank={i + 1} installed={installed} marks={marks} onMark={onMark} showInstalls />)}</ol>
         </div>
       )}
-      {r.status === 'insufficient' && <p className="detail tp-weak">메시지 {r.count}개({TASK_PLUGIN_MIN_MESSAGES}개 미만)라 내 대화와 비교하지 않았습니다. 참고만 하세요.</p>}
+      {r.status === 'insufficient' && <p className="detail tp-weak">메시지가 적어 참고용</p>}
       {r.ranked.length > TOP && <div className="actions"><AllDialog r={r} installed={installed} marks={marks} onMark={onMark} platform={platform} /></div>}
       {subs.length > 0 && (
         <div className="tp-sub">

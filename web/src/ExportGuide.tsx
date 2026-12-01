@@ -4,7 +4,7 @@
 export default function ExportGuide() {
   return (
     <details className="guide">
-      <summary>내보내기 파일은 어떻게 받나요?</summary>
+      <summary>파일 받는 방법</summary>
       <h3>ChatGPT</h3>
       <ol>
         <li>웹(chatgpt.com)에 로그인하고 프로필 메뉴를 눌러 <b>설정(Settings)</b>을 엽니다.</li>
@@ -21,6 +21,11 @@ export default function ExportGuide() {
         <li>받은 파일 중 이름이 <b>conversations</b>로 시작하는 zip을 아래에 넣습니다(받은 파일을 압축 풀었다면 그 안에 있습니다).</li>
       </ol>
       <p className="detail">Team·Enterprise 요금제는 관리자가 내보내기를 허용해야 버튼이 보입니다. <a href="https://support.claude.com/en/articles/9450526" target="_blank" rel="noreferrer">공식 도움말</a></p>
+      <h3>Claude Code·Codex (선택)</h3>
+      <ol>
+        <li>Claude Code 기록: .claude 폴더 안의 <b>projects</b> 폴더를 zip으로 묶어 함께 넣습니다.</li>
+        <li>Codex 플러그인: .codex 폴더 안의 <b>plugins</b> 폴더를 zip으로 묶어 함께 넣으면 '이미 설치됨'으로 표시합니다(폴더 이름만 읽습니다).</li>
+      </ol>
     </details>
   )
 }

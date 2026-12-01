@@ -26,7 +26,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   return (
     <main className="authpage">
       <h1>re<span style={{ color: "var(--accent)" }}>log</span></h1>
-      <p className="sub">이 브라우저 안에서만 분석합니다. 대화 내용은 어디로도 보내지 않습니다.</p>
+      <p className="sub">대화 내용은 이 브라우저 안에서만 분석합니다.</p>
       {st.kind === 'checking' && <p className="detail">로그인 상태를 확인하고 있습니다.</p>}
       {st.kind === 'offline' && <p className="err">서버에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요. <button onClick={check}>다시 시도</button></p>}
       {st.kind === 'out' && <AuthForm initialMsg={st.msg} onDone={check} />}
@@ -61,7 +61,7 @@ function AuthForm({ initialMsg, onDone }: { initialMsg?: string; onDone: () => v
       {mode === 'register' && <label>비밀번호 확인<input type="password" required minLength={8} autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} /></label>}
       <button type="submit" disabled={busy}>{mode === 'login' ? '로그인' : '가입하고 시작하기'}</button>
       {msg && <p className="err">{msg}</p>}
-      <p className="detail">가입에는 이메일과 비밀번호만 씁니다. 대화 내용은 서버로 보내지 않습니다. 로그인하면 분석 기록(요약 숫자, 추천한 항목 이름, 내가 누른 적용함 표시)이 계정에 저장되어 다음 분석 때 전후 비교에 쓰이며, 변화 탭에서 지울 수 있습니다.</p>
+      <p className="detail">분석하면 요약 숫자·추천 이름·사용 표시가 계정에 저장됩니다. 변화 탭에서 분석 기록을 지울 수 있습니다.</p>
     </form>
   )
 }

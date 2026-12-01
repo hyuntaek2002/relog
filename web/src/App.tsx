@@ -6,10 +6,11 @@ import Labeler from './dev/Labeler'
 import { DEMO, demoData } from './dev/demo'
 import Checklist, { loadContext, saveContext, withDetected } from './recommend/Checklist'
 import { detectFeatures } from './recommend/detectFeatures'
-import Prescriptions, { loadFeedback, saveFeedback } from './recommend/Prescriptions'
+import Prescriptions, { loadFeedback, saveFeedback, steps } from './recommend/Prescriptions'
 import AbMode from './recommend/AbMode'
 import RecommendDev from './recommend/RecommendDev'
 import TaskPlugins from './recommend/TaskPlugins'
+import TaskDonut from './recommend/TaskDonut'
 import PluginSearch from './recommend/PluginSearch'
 import { codingSubPlugin, installedPlugins, poolTexts, resolveTaskPlugins, similarityScores, TASK_PLUGIN_MIN_MESSAGES } from './recommend/taskPluginRules'
 import Help from './ui/Help'
@@ -38,8 +39,8 @@ const MODELS = ['Xenova/multilingual-e5-large', 'Xenova/multilingual-e5-small', 
 // 분석 방식: 정밀(e5-large, 기본) / 빠른(e5-small, 약 11배 빠름, 분류가 조금 덜 정확). 둘 다 같은 라벨 표본으로 학습한 분류 자료가 있다(labeledFor).
 // 근거(docs/measurements.md 2026-11-17 "같은 대화 문맥 섞기"): 공개 표본 F1 0.655 vs 0.600, 본인 라벨 정확도 0.665 vs 0.641
 const ANALYSIS_MODES = {
-  precise: { model: 'Xenova/multilingual-e5-large', label: '정밀 분석', note: '모델 약 540MB · 메시지 수천 개면 1시간 넘게 걸릴 수 있음 · 대화 종류를 더 정확히 나눔' },
-  quick: { model: 'Xenova/multilingual-e5-small', label: '빠른 분석', note: '모델 약 110MB · 정밀 분석보다 약 10배 빠름(메시지 수천 개면 5~10분) · 대화 종류 분류가 조금 덜 정확함' },
+  precise: { model: 'Xenova/multilingual-e5-large', label: '정밀 분석', note: '정확도 우선 · 모델 540MB · 1시간 넘을 수 있음' },
+  quick: { model: 'Xenova/multilingual-e5-small', label: '빠른 분석', note: '속도 우선 · 모델 110MB · 5~10분' },
 } as const
 type AnalysisMode = keyof typeof ANALYSIS_MODES
 const MODE_KEY = 'relog-analysis-mode'
@@ -144,7 +145,7 @@ export default function App() {
     setLedger([]); setWeeks([]); setFeedback({}); setStorageMode('none'); setRecords([])
   }
   function onClearRecords() {
-    if (!confirm('저장된 분석 기록(요약 숫자, 추천 이름, 적용함 표시)을 모두 지웁니다. 서버 동기화 중이면 서버 기록도 지웁니다. 계속할까요?')) return
+    if (!confirm('저장된 분석 기록(요약 숫자, 추천 이름, 쓰고 있음 표시)을 모두 지웁니다. 서버 동기화 중이면 서버 기록도 지웁니다. 계속할까요?')) return
     clearRecords(); setRecords([]); setPrevSel(0)
     if (getToken()) deleteServerRecords().catch(() => {})
   }
@@ -297,16 +298,10 @@ export default function App() {
   const sinceCmp = prevRecord ? compareSince(weeks, prevRecord) : null
   const notes = repeatNotes(prevRecord, sinceCmp, [...(curRecord?.rx ?? []), ...pluginNames, ...promptKeys, ...Object.keys(itemTasks)])
 
-  // 요약 카드: 가장 많이 한 대화 종류, 대화 습관(대화당 내 메시지)
-  const topTask = snapshot ? (Object.entries(snapshot.taskShare) as [SnapshotTask, number][]).sort((a, b) => b[1] - a[1])[0] : undefined
-
-  return (
-    <main>
-      {DEMO_DATA && <p className="err">예시 화면입니다(개발용). 대화는 지어낸 것이고, 기록·서버 전송을 하지 않습니다.</p>}
-
-      {!result && <ExportGuide />}
+  // 분석 방식과 업로드 칸: 첫 화면에서는 펼쳐 두고, 결과 화면에서는 접어 둔다
+  const modePicker = (
       <fieldset className="modes" disabled={step !== 'idle' && step !== 'done'}>
-        <legend>분석 방식<Help text="두 방식 모두 대화 내용은 이 브라우저 안에서만 분석합니다. 대화 종류(코딩·글·문서 등)를 나누는 정확도와 걸리는 시간이 다릅니다. 처음 한 번은 고른 방식의 모델을 내려받습니다." /></legend>
+        <legend>분석 방식<Help text="두 방식 모두 대화 내용은 이 브라우저 안에서만 분석합니다. 대화 종류(코딩·글·문서 등)를 나누는 정확도와 걸리는 시간이 다릅니다. 시간은 메시지 수천 개 기준이며 컴퓨터에 따라 다릅니다. 처음 한 번은 고른 방식의 모델을 내려받습니다. 창을 닫거나 다른 탭에 오래 두면 느려지거나 멈출 수 있습니다." /></legend>
         {(Object.keys(ANALYSIS_MODES) as AnalysisMode[]).map((k) => (
           <label key={k} className={mode === k ? 'on' : ''}>
             <input type="radio" name="mode" checked={mode === k} onChange={() => onMode(k)} />
@@ -315,6 +310,8 @@ export default function App() {
           </label>
         ))}
       </fieldset>
+  )
+  const dropBox = (
       <label
         className={'drop' + (over ? ' over' : '') + (result ? ' small' : '')}
         onDragOver={(e) => { e.preventDefault(); setOver(true) }}
@@ -322,14 +319,26 @@ export default function App() {
         onDrop={onDrop}
       >
         <input type="file" accept=".zip" multiple onChange={(e) => onFile(e.target.files)} />
-        {result ? '다른 파일 분석' : 'ChatGPT·Claude 내보내기 zip을 끌어다 놓거나 클릭'}
+        {result ? '다른 내보내기 zip을 끌어다 놓거나 클릭' : 'ChatGPT·Claude 내보내기 zip을 끌어다 놓거나 클릭'}
       </label>
-      {!result && <p className="detail">처음 한 번은 고른 방식의 분석 모델을 내려받습니다. 분석 시간은 메시지 수와 컴퓨터에 따라 다르며, 분석하는 동안 남은 시간을 보여 드립니다. 창을 닫거나 다른 탭에 오래 두면 느려질 수 있습니다.</p>}
-      {!result && <p className="detail">Claude Code 기록(.claude 폴더 안의 projects 폴더를 zip으로 묶은 것)도 같이 넣을 수 있습니다. Codex에 설치한 플러그인을 추천에서 '이미 설치됨'으로 보려면 .codex 폴더 안의 plugins 폴더를 zip으로 묶어 같이 넣으세요(폴더 이름만 읽습니다).</p>}
+  )
+  // 원그래프에서 고른 종류의 플러그인 카드로 이동
+  function openPlugins(t: SnapshotTask) {
+    setTab('plugins')
+    requestAnimationFrame(() => {
+      const card = document.getElementById(`tp-${t}`)
+      card?.focus({ preventScroll: true }) // 키보드로 눌렀을 때 그 카드부터 이어서 움직이게
+      card?.scrollIntoView({ block: 'start' })
+    })
+  }
+
+  return (
+    <main>
+      {DEMO_DATA && <p className="err">예시 화면 · 지어낸 데이터</p>}
 
       {step !== 'idle' && step !== 'done' && ( // 진행 막대는 분석 중에만
         <>
-          <ol className="steps">
+          <ol className="steps" aria-label="분석 단계">
             {STEPS.map(([k, label], i) => (
               <li key={k} className={i < stepIdx ? 'done' : i === stepIdx ? 'active' : ''}>{label}</li>
             ))}
@@ -340,44 +349,60 @@ export default function App() {
       {error && <p className="err">{error}</p>}
 
       {!result && (
-        <section>
-          <StorageChoice mode={storageMode} storedCount={ledger.length} onMode={onStorageMode} onClear={onClear} />
-          {weeks.length > 0 && (
-            <>
-              <p className="label">저장된 변화</p>
-              <Trend weeks={weeks} />
-            </>
-          )}
+        <section className="upload">
+          <div className="upload-main">
+            <h1>기록을 넣으면,<br />패턴이 보입니다.</h1>
+            {dropBox}
+            <ExportGuide />
+          </div>
+          <aside className="upload-side">
+            <div className="tile">{modePicker}</div>
+            <div className="tile privacy">
+              <p className="tag-line">개인정보</p>
+              <p><b>대화 내용은 서버로 보내거나 저장하지 않습니다.</b></p>
+              <p>계정에 저장: 요약 숫자 · 추천 이름 · 사용 표시</p>
+              <StorageChoice mode={storageMode} storedCount={ledger.length} onMode={onStorageMode} onClear={onClear} />
+            </div>
+          </aside>
         </section>
       )}
+      {!result && weeks.length > 0 && (
+        <section className="panel on">
+          <p className="label">저장된 변화</p>
+          <Trend weeks={weeks} />
+        </section>
+      )}
+      {result && <details className="again"><summary>다른 파일 분석</summary>{modePicker}{dropBox}</details>}
 
       {result && s && n && (
         <section>
-          {/* 분석한 범위: 글 한 줄 대신 상자 하나에 칸으로(2026-11-24 사용자 요청) */}
-          <div className="facts">
-            <div><span>대화</span><b>{s.conversations.toLocaleString()}</b></div>
-            <div><span>내 메시지</span><b>{s.userTurns.toLocaleString()}</b></div>
-            <div><span>긴 대화<Help text="내 메시지가 10개 이상인 대화입니다." /></span><b>{s.longConversations.toLocaleString()}</b></div>
-            <div className="wide"><span>기간</span><b>{fmtDate(s.firstAt)} ~ {fmtDate(s.lastAt)}</b></div>
-          </div>
-          {/* 요약 숫자는 탭 위에 늘 보이고, 나머지는 화면 폭과 상관없이 탭으로 하나씩 넓게 보여 준다(2026-11-18 사용자 요청) */}
-          {snapshot && (
-            <div className="summary">
-              {/* 디자인 B: 핵심 숫자(가장 많이 한 대화 종류)는 초록 큰 카드, 지금 필요한 추천은 주황 카드(누르면 추천 탭) */}
-              <div className="card hero">
-                <b>{topTask && topTask[1] > 0 ? `${Math.round(topTask[1] * 100)}%` : '-'}</b>
-                <span>{topTask && topTask[1] > 0 ? `${SNAPSHOT_LABEL[topTask[0]]} 대화` : '대화 종류'}<Help text="내 메시지를 대화 종류(코딩·글·문서 등)로 나눴을 때 가장 많은 종류의 비율입니다. 종류는 자동 추정이라 틀릴 수 있습니다. 전체 비율은 아래 '보관 · 자세한 숫자'에 있습니다." /></span>
-                <small>가장 많이 한 대화 종류 · 내 메시지 {snapshot.userTurnCount.toLocaleString()}개 기준</small>
+          {/* 왼쪽은 누를 수 있는 대화 종류 원그래프, 오른쪽은 핵심 숫자와 첫 번째 추천(2026-12-01 디자인 B안) */}
+          <div className={'overview' + (snapshot ? '' : ' solo')}>
+            {snapshot && <TaskDonut snapshot={snapshot} weeks={weeks} rows={AB ? [] : pluginRows} items={AB ? [] : shownRx} onPlugins={AB ? undefined : openPlugins} />}
+            <div className="stack">
+              <div className="facts">
+                <div><span>대화</span><b>{s.conversations.toLocaleString()}</b></div>
+                <div><span>내 메시지</span><b>{s.userTurns.toLocaleString()}</b></div>
+                <div><span>긴 대화<Help text="내 메시지가 10개 이상인 대화입니다." /></span><b>{s.longConversations.toLocaleString()}</b></div>
+                <div><span>대화당 내 메시지</span><b>{snapshot ? snapshot.avgTurnsPerConversation.toFixed(1) : '-'}</b></div>
+                <div className="wide"><span>기간</span><b>{fmtDate(s.firstAt)} ~ {fmtDate(s.lastAt)}</b></div>
               </div>
-              <div className="card"><b>{snapshot.avgTurnsPerConversation.toFixed(1)}개</b><span>대화당 내 메시지</span><small>긴 대화(10개 이상) {Math.round(snapshot.longConversationShare * 100)}%</small></div>
-              {!AB && shownRx[0]
-                ? <button className="card hot" onClick={() => setTab('rx')}><b>{shownRx[0].name}</b><span>{shownRx[0].grade === '핵심' ? '지금 필요한 것' : '해 볼 만한 것'}</span><small>{shownRx[0].summary}</small></button>
-                : <div className="card"><b>{snapshot.conversationCount}</b><span>대화</span><small>내 메시지가 있는 대화</small></div>}
+              {snapshot && !AB && shownRx[0] && (
+                <article className="first-rx" key={shownRx[0].catalogId}>
+                  <span>첫 번째 추천 · {shownRx[0].grade === '핵심' ? '지금 필요' : '참고'}</span>
+                  <h2>{shownRx[0].name}</h2>
+                  <p>{shownRx[0].summary}</p>
+                  <details>
+                    <summary>따라 하기</summary>
+                    <ol>{steps(shownRx[0].how).map((t, i) => <li key={i}>{t}</li>)}</ol>
+                  </details>
+                </article>
+              )}
             </div>
-          )}
+          </div>
           <nav className="tabs">
             <button className={tab === 'rx' ? 'on' : ''} onClick={() => setTab('rx')}>{AB ? '추천 평가' : '추천'}{shownRx.length > 0 && <em>{shownRx.length}</em>}</button>
-            {!AB && <button className={tab === 'plugins' ? 'on' : ''} onClick={() => setTab('plugins')}>종류별 플러그인·시작 문구</button>}
+            {!AB && <button className={tab === 'plugins' ? 'on' : ''} onClick={() => setTab('plugins')}>플러그인</button>}
             <button className={tab === 'trend' ? 'on' : ''} onClick={() => setTab('trend')}>변화</button>
           </nav>
 
@@ -392,7 +417,7 @@ export default function App() {
             <div className={'panel' + (tab === 'plugins' ? ' on' : '')}>
             {snapshot && (
               <>
-                <p className="detail">대화 종류마다 추천 플러그인과 새 채팅 첫 메시지로 붙여 넣을 시작 문구입니다{platform === 'chatgpt' ? ' (ChatGPT·Codex)' : ''}.<Help text={`많이 쓴 대화 종류 순이고, 모든 종류에 플러그인과 새 채팅 시작 문구를 보여 줍니다. 그 종류 메시지가 ${TASK_PLUGIN_MIN_MESSAGES}개 미만이면 참고로만 표시합니다. ${platform === 'claude' ? 'Claude Code 기록의 메시지는 모두 코딩으로 셉니다. ' : 'ChatGPT와 Codex는 같은 플러그인 목록을 써서, 같은 이름으로 Codex에도 설치할 수 있습니다. '}효과는 아직 검증되지 않았습니다.`} /></p>
+                <p className="label">대화 종류별<Help text={`많이 쓴 대화 종류 순이고, 모든 종류에 플러그인과 새 채팅 시작 문구를 보여 줍니다. 그 종류 메시지가 ${TASK_PLUGIN_MIN_MESSAGES}개 미만이면 참고로만 표시합니다. ${platform === 'claude' ? 'Claude Code 기록의 메시지는 모두 코딩으로 셉니다. ' : 'ChatGPT와 Codex는 같은 플러그인 목록을 써서, 같은 이름으로 Codex에도 설치할 수 있습니다. '}효과는 아직 검증되지 않았습니다.`} /></p>
                 <TaskPlugins rows={pluginRows} codingSub={snapshot.codingSub} installed={installed} platform={platform} notes={notes} marks={marks} onMark={onMark} />
                 <PluginSearch key={platform} installed={installed} platform={platform} />
               </>
@@ -405,7 +430,7 @@ export default function App() {
             <>
               <p className="label">지난 분석과 비교</p>
               <History cur={{ ...curRecord, savedAt: Date.now() }} prevs={prevs} sel={prevSel} onSel={setPrevSel} cmp={sinceCmp} installed={installed} onClear={onClearRecords} />
-              <p className="label">이번 기록 안의 변화</p>
+              <p className="label">최근 변화</p>
             </>
           )}
           <Trend weeks={weeks} />
