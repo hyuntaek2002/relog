@@ -144,10 +144,17 @@ export default function App() {
     await clearAll()
     setLedger([]); setWeeks([]); setFeedback({}); setStorageMode('none'); setRecords([])
   }
-  function onClearRecords() {
+  async function onClearRecords() {
     if (!confirm('분석 기록(요약 숫자, 추천 이름, 기록에 담긴 쓰고 있음 표시)을 이 브라우저와 로그인한 계정에서 모두 지웁니다. 직접 누른 사용 표시와 피드백, 서버에 보낸 집계는 그대로 남습니다. 계속할까요?')) return
-    clearRecords(); setRecords([]); setPrevSel(0)
-    if (getToken()) deleteServerRecords().catch(() => {})
+    // 계정 기록부터 지운다. 실패하면 브라우저 기록을 남겨 다시 시도할 수 있게 한다(먼저 지우면 다음 접속 때 계정 기록이 되살아난다)
+    if (!DEMO_DATA) {
+      try { await deleteServerRecords() } catch (e) {
+        alert(`계정의 분석 기록을 지우지 못했습니다(${(e as Error).message}). 이 브라우저의 기록은 지우지 않았습니다. ${getToken() ? '잠시 뒤' : '새로고침해 로그인한 뒤'} 다시 시도해 주세요.`)
+        return
+      }
+      clearRecords()
+    }
+    setRecords([]); setPrevSel(0)
   }
 
   async function onFile(list: FileList | File[] | null | undefined) {
