@@ -61,7 +61,7 @@ function AuthForm({ initialMsg, onDone }: { initialMsg?: string; onDone: () => v
       {mode === 'register' && <label>비밀번호 확인<input type="password" required minLength={8} autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} /></label>}
       <button type="submit" disabled={busy}>{mode === 'login' ? '로그인' : '가입하고 시작하기'}</button>
       {msg && <p className="err">{msg}</p>}
-      <p className="detail">분석하면 요약 숫자·추천 이름·사용 표시가 계정에 저장됩니다. 변화 탭에서 분석 기록을 지울 수 있습니다.</p>
+      <p className="detail">요약 숫자·추천 이름·사용 표시·피드백이 계정에 저장됩니다. 변화 탭에서 분석 기록을 지울 수 있습니다.</p>
     </form>
   )
 }
