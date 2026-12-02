@@ -161,6 +161,46 @@ class AccountProtectionTest {
         assertTrue(me.getContentAsString().contains("\"notify\":true"));
     }
 
+    // ── 비밀번호 변경 ──
+    static String pwBody(String cur, String next) { return "{\"currentPassword\":\"" + cur + "\",\"newPassword\":\"" + next + "\"}"; }
+    static String body(org.springframework.mock.web.MockHttpServletResponse r) throws Exception { return new String(r.getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8); }
+
+    @Test
+    void 비밀번호를_바꾸면_새_비밀번호와_새_토큰만_쓸_수_있다() throws Exception {
+        String old = token("register", email);
+        var res = call(put("/api/me/password"), old, pwBody(PW, "new-password-2"));
+        assertEquals(200, res.getStatus());
+        String fresh = res.getContentAsString().replaceAll(".*\"token\":\"([^\"]+)\".*", "$1");
+        assertEquals(401, call(get("/api/me"), old, null).getStatus());
+        assertEquals(200, call(get("/api/me"), fresh, null).getStatus());
+        assertEquals(400, auth("login", email, PW, "198.51.100.9"));
+        assertEquals(200, auth("login", email, "new-password-2", "198.51.100.9"));
+    }
+
+    @Test
+    void 비밀번호_변경은_현재_비밀번호가_맞아야_하고_5번_틀리면_막는다() throws Exception {
+        String t = token("register", email);
+        var wrong = call(put("/api/me/password"), t, pwBody("wrong-password", "new-password-2"));
+        assertEquals(400, wrong.getStatus()); // 401이면 웹이 로그아웃시키므로 400이어야 한다
+        assertTrue(body(wrong).contains("현재 비밀번호가 맞지 않습니다"));
+        assertTrue(body(call(put("/api/me/password"), t, pwBody(PW, PW))).contains("지금과 다른 비밀번호"));
+        // 현재 비밀번호가 맞으면(위 요청) 틀린 횟수가 초기화되므로, 그 뒤로 5번을 틀린다
+        for (int i = 0; i < AuthService.LOGIN_PER_ACCOUNT; i++) assertEquals(400, call(put("/api/me/password"), t, pwBody("wrong-password", "new-password-2")).getStatus());
+        assertEquals(429, call(put("/api/me/password"), t, pwBody(PW, "new-password-2")).getStatus());
+        assertEquals(400, call(put("/api/me/password"), token("register", newEmail()), pwBody(PW, "short")).getStatus()); // 다른 계정은 막히지 않음, 8자 미만은 400
+        assertEquals(401, mvc.perform(put("/api/me/password").contentType(MediaType.APPLICATION_JSON).content(pwBody(PW, "new-password-2"))).andReturn().getResponse().getStatus());
+    }
+
+    @Test
+    void 바이트_72를_넘는_비밀번호는_한국어_안내와_함께_거절한다() throws Exception {
+        String longPw = "가".repeat(25); // 75바이트
+        var r = authRes("register", email, longPw, ip);
+        assertEquals(400, r.getStatus());
+        assertTrue(body(r).contains("한글 24자 이내"));
+        String t = token("register", email);
+        assertTrue(body(call(put("/api/me/password"), t, pwBody(PW, longPw))).contains("한글 24자 이내"));
+        assertEquals(200, call(put("/api/me/password"), t, pwBody(PW, "가".repeat(24))).getStatus());
+    }
 
     // ── 계정 분리와 저장량 ──
     @Test

@@ -35,6 +35,7 @@ public class AuthService {
     public String register(String email, String password, String ip) {
         if (!limiter.tryAcquire("register|" + ip, REGISTER_PER_IP, REGISTER_WINDOW)) throw AttemptLimiter.tooMany(REGISTER_WINDOW);
         if (users.findByEmail(email).isPresent()) throw new IllegalArgumentException("이미 등록된 이메일");
+        checkLength(password);
         UserAccount u = new UserAccount();
         u.email = email;
         u.passwordHash = encoder.encode(password);
@@ -57,6 +58,25 @@ public class AuthService {
         limiter.reset(accountKey);
         limiter.release(ipKey);
         return issueToken(u);
+    }
+
+    /** 비밀번호 변경: 현재 비밀번호를 확인하고 새 토큰을 발급한다(예전 토큰은 무효). 현재 비밀번호 대입을 막으려 계정마다 15분에 5번까지 틀릴 수 있다. */
+    @Transactional
+    public String changePassword(Long userId, String current, String next) {
+        String key = "password|#" + userId;
+        if (!limiter.tryAcquire(key, LOGIN_PER_ACCOUNT, LOGIN_WINDOW)) throw AttemptLimiter.tooMany(LOGIN_WINDOW);
+        UserAccount u = users.findById(userId).orElseThrow(() -> new IllegalStateException("인증 필요"));
+        if (!encoder.matches(current, u.passwordHash)) throw new IllegalArgumentException("현재 비밀번호가 맞지 않습니다.");
+        limiter.reset(key);
+        checkLength(next);
+        if (encoder.matches(next, u.passwordHash)) throw new IllegalArgumentException("지금과 다른 비밀번호를 입력해 주세요.");
+        u.passwordHash = encoder.encode(next);
+        return issueToken(u);
+    }
+
+    /** BCrypt는 72바이트까지만 쓴다. 넘으면 영어 예외가 나므로 먼저 막는다 */
+    private static void checkLength(String password) {
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72) throw new IllegalArgumentException("비밀번호가 너무 깁니다. 영문 72자, 한글 24자 이내로 입력해 주세요.");
     }
 
     public Optional<UserAccount> byToken(String token) {

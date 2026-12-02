@@ -37,6 +37,12 @@ export async function login(email: string, password: string) {
   const { token } = await call<{ token: string }>('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }, false)
   setToken(token)
 }
+// 비밀번호 변경: 서버가 새 토큰을 주고 예전 토큰은 무효가 된다
+export async function changePassword(currentPassword: string, newPassword: string) {
+  const { token } = await call<{ token: string }>('/api/me/password', { method: 'PUT', body: JSON.stringify({ currentPassword, newPassword }) })
+  setToken(token)
+}
+
 // 브라우저의 토큰을 바로 지우고 서버에서도 무효로 한다. 서버에 닿지 못하면 그 토큰은 만료될 때까지 남는다
 export async function logout() {
   const token = getToken()

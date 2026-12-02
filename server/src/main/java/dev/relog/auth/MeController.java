@@ -5,6 +5,9 @@ import dev.relog.history.AnalysisRecordRepository;
 import dev.relog.recommend.RecommendationRepository;
 import dev.relog.snapshot.SnapshotRepository;
 import dev.relog.snapshot.RestatementStatRepository;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -45,6 +48,14 @@ public class MeController {
     public Map<String, Boolean> notify(@RequestBody NotifyRequest r) {
         users.setNotify(BearerTokenFilter.current().id, r.enabled());
         return Map.of("notify", r.enabled());
+    }
+
+    public record PasswordChange(@NotBlank @Size(max = 128) String currentPassword, @NotBlank @Size(min = 8, max = 128) String newPassword) {}
+
+    /** 비밀번호 변경. 응답의 새 토큰으로 바꿔 써야 한다(다른 기기는 다시 로그인). */
+    @PutMapping("/api/me/password")
+    public Map<String, String> password(@Valid @RequestBody PasswordChange r) {
+        return Map.of("token", auth.changePassword(BearerTokenFilter.current().id, r.currentPassword(), r.newPassword()));
     }
 
     /** 로그아웃: 지금 쓰는 토큰을 서버에서도 무효로 한다. */

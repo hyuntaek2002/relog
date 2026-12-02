@@ -37,6 +37,7 @@ user_account · usage_snapshot · restatement_stat · feature_catalog · recomme
 | GET | /api/trend?recentWeeks=N | Bearer | 이전 기간 대 최근 N주, 대화 종류별 다시 말한 지시 비율 비교 |
 | GET | /api/me | Bearer | 계정 요약(알림 수신 여부 포함) |
 | PUT | /api/me/notify | Bearer | {enabled} 알림 수신 여부 저장 |
+| PUT | /api/me/password | Bearer | {currentPassword, newPassword(8+)} → {token}. 새 토큰 발급, 예전 토큰 무효. 현재 비밀번호는 계정마다 15분에 5번까지 틀릴 수 있음 |
 | DELETE | /api/me/token | Bearer | 로그아웃(지금 토큰만 서버에서 무효) |
 | DELETE | /api/me | Bearer | 서버 데이터 전부 삭제(스냅샷·통계·추천·피드백·분석 기록·계정) |
 | PUT | /api/records | Bearer | 분석 기록 1건 {savedAt, platform, firstAt, lastAt, versionKey, judgeable, high, tokenEstimate, rx[], plugins[]}. (user, platform, lastAt) 같으면 덮어쓰기, 사용자당 100개 |
