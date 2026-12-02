@@ -35,7 +35,7 @@ export default function Prescriptions({ items, feedback, onFeedback, installed =
     <>
       {items.length === 0 && <p className="detail">{NO_RECOMMENDATION}</p>}
       <div className="rx-grid">
-        {items.map((p) => (
+        {items.map((p, i) => (
           <article className="rx" key={p.catalogId}>
             <header className="meta">
               <b>{p.name}</b>
@@ -44,6 +44,7 @@ export default function Prescriptions({ items, feedback, onFeedback, installed =
               {p.pluginName && isInstalled(p.pluginName, installed) && <span className="tag have">{p.pluginName} 이미 설치됨</span>}
             </header>
             <p className="lead">{p.what}</p>
+            {i === 0 && p.summary && <p className="why">{p.summary}</p>/* 이유 문장은 여러 추천이 같을 때가 많아 1순위에만 바로 보인다 */}
             <RepeatLine note={notes[p.catalogId]} />
             <ol className="rx-steps">
               {steps(p.how).map((s, i) => <li key={i}>{s}</li>)}
@@ -57,7 +58,7 @@ export default function Prescriptions({ items, feedback, onFeedback, installed =
             </p>
             {open[p.catalogId] && (
               <div className="detail">
-                <p>{p.summary}</p>
+                {i > 0 && <p>{p.summary}</p>}
                 {p.signalsUsed.length > 0 && <p>{p.signalsUsed.join(' · ')}</p>}
                 <p>{p.caveat}</p>
               </div>

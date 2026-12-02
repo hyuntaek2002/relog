@@ -1,6 +1,11 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css' // 글꼴은 이 사이트에서 직접 내려받는다(외부 글꼴 서버 요청 없음)
+// 글꼴은 이 사이트에서 직접 내려받는다(외부 글꼴 서버 요청 없음). 한글 본문 IBM Plex Sans KR, 제목·숫자 Schibsted Grotesk, 작은 표시 DM Mono
+import '@fontsource/ibm-plex-sans-kr/400.css'
+import '@fontsource/ibm-plex-sans-kr/600.css'
+import '@fontsource/ibm-plex-sans-kr/700.css'
+import '@fontsource/schibsted-grotesk/700.css'
+import '@fontsource/dm-mono/500.css'
 import './index.css'
 import App from './App.tsx'
 import Viewer from './viewer/Viewer.tsx'

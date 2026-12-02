@@ -6,11 +6,11 @@ import Labeler from './dev/Labeler'
 import { DEMO, demoData } from './dev/demo'
 import Checklist, { loadContext, saveContext, withDetected } from './recommend/Checklist'
 import { detectFeatures } from './recommend/detectFeatures'
-import Prescriptions, { loadFeedback, saveFeedback, steps } from './recommend/Prescriptions'
+import Prescriptions, { loadFeedback, saveFeedback } from './recommend/Prescriptions'
 import AbMode from './recommend/AbMode'
 import RecommendDev from './recommend/RecommendDev'
 import TaskPlugins from './recommend/TaskPlugins'
-import TaskDonut from './recommend/TaskDonut'
+import TaskOrganiser from './recommend/TaskOrganiser'
 import PluginSearch from './recommend/PluginSearch'
 import { codingSubPlugin, installedPlugins, poolTexts, resolveTaskPlugins, similarityScores, TASK_PLUGIN_MIN_MESSAGES } from './recommend/taskPluginRules'
 import Help from './ui/Help'
@@ -383,34 +383,23 @@ export default function App() {
 
       {result && s && n && (
         <section>
-          {/* 왼쪽은 누를 수 있는 대화 종류 원그래프, 오른쪽은 핵심 숫자와 첫 번째 추천(2026-12-01 디자인 B안) */}
-          <div className={'overview' + (snapshot ? '' : ' solo')}>
-            {snapshot && <TaskDonut snapshot={snapshot} weeks={weeks} rows={AB ? [] : pluginRows} items={AB ? [] : shownRx} onPlugins={AB ? undefined : openPlugins} />}
-            <div className="stack">
-              <div className="facts">
-                <div><span>대화</span><b>{s.conversations.toLocaleString()}</b></div>
-                <div><span>내 메시지</span><b>{s.userTurns.toLocaleString()}</b></div>
-                <div><span>긴 대화<Help text="내 메시지가 10개 이상인 대화입니다." /></span><b>{s.longConversations.toLocaleString()}</b></div>
-                <div><span>대화당 내 메시지</span><b>{snapshot ? snapshot.avgTurnsPerConversation.toFixed(1) : '-'}</b></div>
-                <div className="wide"><span>기간</span><b>{fmtDate(s.firstAt)} ~ {fmtDate(s.lastAt)}</b></div>
-              </div>
-              {snapshot && !AB && shownRx[0] && (
-                <article className="first-rx" key={shownRx[0].catalogId}>
-                  <span>첫 번째 추천 · {shownRx[0].grade === '핵심' ? '지금 필요' : '참고'}</span>
-                  <h2>{shownRx[0].name}</h2>
-                  <p>{shownRx[0].summary}</p>
-                  <details>
-                    <summary>따라 하기</summary>
-                    <ol>{steps(shownRx[0].how).map((t, i) => <li key={i}>{t}</li>)}</ol>
-                  </details>
-                </article>
-              )}
+          {/* 위: 기간 제목과 핵심 숫자, 아래: 비율만큼 폭이 다른 대화 종류 칸(2026-12-02 디자인 A). 첫 번째 추천은 아래 추천 목록 1순위로 본다 */}
+          <header className="result-head">
+            <div>
+              <h1>대화 {s.conversations.toLocaleString()}개를 살펴봤습니다</h1>
+              <p className="sub">{fmtDate(s.firstAt)}부터 {fmtDate(s.lastAt)}까지</p>
             </div>
-          </div>
+            <dl className="figs">
+              <div><dt>내 메시지</dt><dd>{s.userTurns.toLocaleString()}</dd></div>
+              <div><dt>긴 대화<Help text="내 메시지가 10개 이상인 대화입니다." /></dt><dd>{s.longConversations.toLocaleString()}</dd></div>
+              <div><dt>대화당 내 메시지</dt><dd>{snapshot ? snapshot.avgTurnsPerConversation.toFixed(1) : '-'}</dd></div>
+            </dl>
+          </header>
+          {snapshot && <TaskOrganiser snapshot={snapshot} weeks={weeks} rows={AB ? [] : pluginRows} items={AB ? [] : shownRx} onPlugins={AB ? undefined : openPlugins} />}
           <nav className="tabs">
-            <button className={tab === 'rx' ? 'on' : ''} onClick={() => setTab('rx')}>{AB ? '추천 평가' : '추천'}{shownRx.length > 0 && <em>{shownRx.length}</em>}</button>
-            {!AB && <button className={tab === 'plugins' ? 'on' : ''} onClick={() => setTab('plugins')}>플러그인</button>}
-            <button className={tab === 'trend' ? 'on' : ''} onClick={() => setTab('trend')}>변화</button>
+            <button className={tab === 'rx' ? 'on' : ''} aria-pressed={tab === 'rx'} onClick={() => setTab('rx')}>{AB ? '추천 평가' : '추천'}{shownRx.length > 0 && <em>{shownRx.length}</em>}</button>
+            {!AB && <button className={tab === 'plugins' ? 'on' : ''} aria-pressed={tab === 'plugins'} onClick={() => setTab('plugins')}>플러그인</button>}
+            <button className={tab === 'trend' ? 'on' : ''} aria-pressed={tab === 'trend'} onClick={() => setTab('trend')}>변화</button>
           </nav>
 
           <div className={'panel' + (tab === 'rx' ? ' on' : '')}>

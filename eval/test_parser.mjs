@@ -487,22 +487,6 @@ console.log('ledger ok')
   console.log('corrections ok')
 }
 
-// 원그래프 조각: 0은 건너뛰고, 조각이 하나뿐이어도 그려지며, 이웃한 조각은 끝과 시작이 맞닿는다
-{
-  const { donutArcs } = await import('../web/src/ui/donut.ts')
-  const [a, zero, b] = donutArcs([3, 0, 1])
-  assert.equal(zero, null)
-  assert.ok(a.d.startsWith('M0 -100A100 100 0 1 1 -100 0L'), '3/4은 12시에서 시작해 9시까지, 큰 호')
-  assert.ok(b.d.startsWith('M-100 0A100 100 0 0 1 '), '다음 조각은 앞 조각이 끝난 곳에서 시작')
-  assert.ok(b.dx < 0 && b.dy < 0, '왼쪽 위 조각은 왼쪽 위로 나간다')
-  const [only] = donutArcs([5])
-  const [x, y] = only.d.match(/1 1 (\S+) (\S+)L/).slice(1).map(Number)
-  assert.ok(Math.hypot(x, y + 100) > 0.05, '한 바퀴여도 시작점과 끝점이 달라 호가 사라지지 않는다')
-  assert.equal(only.dx, 0); assert.equal(only.dy, 0)
-  assert.deepEqual(donutArcs([0, 0]), [null, null])
-  console.log('donut ok')
-}
-
 // 서버 전송 본문: 숫자·열거형·버전 문자열만 들어가고 글이 들어갈 자리가 없다
 {
   const { toDto, toRecommendRequest } = await import('../web/src/store/sync.ts')
