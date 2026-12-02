@@ -5,7 +5,7 @@
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>4.0.9</version>
+		<version>4.0.10</version>
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
 	<groupId>dev.relog</groupId>
@@ -28,6 +28,8 @@
 	</scm>
 	<properties>
 		<java.version>21</java.version>
+		<!-- Spring Boot 4.0.10은 MySQL 드라이버를 26.10.0으로 올린다. 운영 MySQL 8.4와 시험하지 못해 지금까지 쓰던 9.7.0을 유지한다 -->
+		<mysql.version>9.7.0</mysql.version>
 	</properties>
 	<dependencies>
 		<dependency>
