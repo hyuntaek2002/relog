@@ -1,6 +1,6 @@
 # 서버 배포 안내
 
-웹은 GitHub Pages에 정적 파일로 올라가 있고(master에 푸시하면 자동 배포), 서버는 서버 동기화와 뷰어를 쓸 때만 필요합니다. 이 문서는 서버를 Docker가 깔린 기계 한 대에 올리는 절차입니다. 어느 호스팅을 쓸지는 정해지지 않았고, 아래 구성은 Docker Compose가 도는 곳이면 그대로 쓸 수 있습니다.
+웹은 GitHub Pages에 정적 파일로 올라가 있고(main에 푸시하면 자동 배포), 서버는 서버 동기화와 뷰어를 쓸 때만 필요합니다. 이 문서는 서버를 Docker가 깔린 기계 한 대에 올리는 절차입니다. 어느 호스팅을 쓸지는 정해지지 않았고, 아래 구성은 Docker Compose가 도는 곳이면 그대로 쓸 수 있습니다.
 
 ## 서버에 저장되는 것
 
@@ -71,6 +71,6 @@ curl https://<RELOG_DOMAIN>/api/health
 3. 저장소 변수 `RELOG_API_BASE=https://api.relog.ai.kr`.
 4. 저장소 Settings → Pages → Custom domain에 `relog.ai.kr`을 저장한다(Actions 배포라 CNAME 파일은 필요 없다).
 5. 가비아 DNS: `relog.ai.kr` A 레코드 4개(185.199.108.153, 185.199.109.153, 185.199.110.153, 185.199.111.153), `www` CNAME → `hyuntaek2002.github.io`. 와일드카드 레코드는 만들지 않는다. 가비아가 기본으로 넣은 레코드가 있으면 지운다.
-6. master를 푸시해 루트 경로(`base: '/'`)로 다시 빌드한다. DNS 반영은 최대 24시간, 반영 뒤 Enforce HTTPS를 켠다.
+6. main을 푸시해 루트 경로(`base: '/'`)로 다시 빌드한다. DNS 반영은 최대 24시간, 반영 뒤 Enforce HTTPS를 켠다.
 
 값은 GitHub 문서(Managing a custom domain for your GitHub Pages site, 2026-11-18 확인) 기준.

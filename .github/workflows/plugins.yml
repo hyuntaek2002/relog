@@ -36,5 +36,5 @@ jobs:
           if gh pr view plugins/refresh --json state -q .state 2>/dev/null | grep -q OPEN; then
             gh pr edit plugins/refresh --body-file "${{ runner.temp }}/report.md"
           else
-            gh pr create --head plugins/refresh --base master --title "플러그인 목록 갱신" --body-file "${{ runner.temp }}/report.md"
+            gh pr create --head plugins/refresh --base main --title "플러그인 목록 갱신" --body-file "${{ runner.temp }}/report.md"
           fi

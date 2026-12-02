@@ -1,8 +1,8 @@
-# master에 푸시될 때 web/을 빌드해 GitHub Pages로 배포한다. 정적 파일만 올라가며 서버는 없다(로컬 전용 모드).
+# main에 푸시될 때 web/을 빌드해 GitHub Pages로 배포한다. 정적 파일만 올라가며 서버는 없다(로컬 전용 모드).
 name: pages
 on:
   push:
-    branches: [master]
+    branches: [main]
     # 웹은 catalog/catalog.json도 함께 묶으므로 카탈로그만 바뀌어도 다시 배포한다
     paths: [web/**, catalog/**, .github/workflows/pages.yml]
   workflow_dispatch:
