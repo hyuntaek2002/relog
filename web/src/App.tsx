@@ -4,7 +4,7 @@ import type { EmbedOut } from './worker/embed.worker'
 import { TASK_LABELS, TASK_TYPES, type Method, type Prediction } from './classify/classifier'
 import Labeler from './dev/Labeler'
 import { DEMO, demoData } from './dev/demo'
-import Checklist, { loadContext, saveContext, withDetected } from './recommend/Checklist'
+import Checklist, { EMPTY, loadContext, saveContext, withDetected } from './recommend/Checklist'
 import { detectFeatures } from './recommend/detectFeatures'
 import Prescriptions, { loadFeedback, saveFeedback } from './recommend/Prescriptions'
 import AbMode from './recommend/AbMode'
@@ -48,7 +48,7 @@ const loadMode = (): AnalysisMode => { try { return localStorage.getItem(MODE_KE
 const DEVICE: 'wasm' | 'webgpu' = 'gpu' in navigator ? 'webgpu' : 'wasm'
 const DEV = new URLSearchParams(location.search).has('dev')
 const AB = new URLSearchParams(location.search).has('ab')
-const DEMO_DATA = DEMO ? demoData(DEMO) : null // 개발 확인용 예시(?demo=1). 저장·서버 전송은 하지 않는다
+const DEMO_INIT = DEMO ? demoData(DEMO) : null // 개발 서버의 ?demo=1. 첫 화면 예시 버튼과 같은 예시 데이터
 
 const fmtDate = (ms: number | null) => (ms == null ? '-' : new Date(ms).toLocaleDateString('ko-KR', { year: 'numeric', month: 'short', day: 'numeric' }))
 
@@ -84,6 +84,8 @@ function countByType(preds: Prediction[]) {
 }
 
 export default function App() {
+  // 예시 화면(첫 화면 버튼 또는 ?demo=1). 켜져 있으면 저장·서버 전송을 하지 않는다
+  const [demo, setDemo] = useState(DEMO_INIT)
   const [step, setStep] = useState<Step>('idle')
   const [detail, setDetail] = useState('')
   const [result, setResult] = useState<Result | null>(null)
@@ -100,30 +102,34 @@ export default function App() {
   const [version, setVersion] = useState<AnalysisVersion | null>(null) // 이번 분석의 AnalysisVersion(결과 파일에 함께 넣음)
   const [net, setNet] = useState<NetRecord[]>([]) // 네트워크 감사 기록(페이지 + 워커)
   const [serverRx, setServerRx] = useState<Prescription[] | null>(null) // 서버가 계산한 추천(동기화했을 때만)
-  const [records, setRecords] = useState<AnalysisRecord[]>(() => (DEMO_DATA ? [DEMO_DATA.prev] : loadRecords())) // 분석 기록(전후 비교용)
+  const [records, setRecords] = useState<AnalysisRecord[]>(() => (DEMO_INIT ? [DEMO_INIT.prev] : loadRecords())) // 분석 기록(전후 비교용)
   const [prevSel, setPrevSel] = useState(0) // 비교할 지난 기록(0 = 가장 최근)
   const [mode, setMode] = useState<AnalysisMode>(loadMode) // 정밀 / 빠른 분석
   function onMode(m: AnalysisMode) { setMode(m); try { localStorage.setItem(MODE_KEY, m) } catch { /* 무시 */ } }
   // 쓰고 있음 / 쓰고 있지 않음 표시. 이 브라우저에 두고, 로그인했으면 서버 피드백 기록에도 남긴다(같은 표시를 다시 누르면 지움)
-  const [marks, setMarks] = useState<Marks>(() => (DEMO_DATA ? {} : loadMarks()))
+  const [marks, setMarks] = useState<Marks>(() => (DEMO_INIT ? {} : loadMarks()))
   function onMark(key: string, m: Mark) {
     const next = toggleMark(marks, key, m)
     setMarks(next); setServerRx(null)
-    if (DEMO_DATA) return
+    if (demo) return
     saveMarks(next)
     if (getToken()) sendFeedback(key, next[key] ?? 'unmarked').catch(() => {})
   }
   const applied = usingKeys(marks)
 
   // 서버 동기화에 로그인돼 있으면 다른 기기에서 남긴 분석 기록도 합친다
-  // 예시 화면: 분석 없이 정해 둔 결과를 바로 넣는다
+  // 예시 화면: 분석 없이 정해 둔 결과를 바로 넣는다. 기록·표시·피드백·설정은 비워서 시작하고 이 브라우저에도 남기지 않는다
+  function startDemo(p: Platform) {
+    const d = demoData(p)
+    setDemo(d); setError(''); setNet([]); setServerRx(null); setTab('rx')
+    setRecords([d.prev]); setPrevSel(0); setMarks({}); setFeedback({})
+    setResult(d.result); setCtx({ ...EMPTY }); setCls(d.cls); setStep('done'); record(d.result, d.cls, true)
+  }
+  // 예시 끝내기: 새로고침해 내 기록·설정으로 돌아간다(?demo=1도 뗀다)
+  const exitDemo = () => location.assign(location.pathname)
+  useEffect(() => { if (DEMO) startDemo(DEMO) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!DEMO_DATA) return
-    const { result: r, cls: m } = DEMO_DATA
-    setResult(r); setCtx(loadContext(r.conversations[0].platform)); setCls(m); setStep('done'); record(r, m)
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (DEMO_DATA || !getToken()) return
+    if (DEMO_INIT || !getToken()) return
     listServerRecords().then((rs) => setRecords(putRecords(rs))).catch(() => {})
     // 다른 기기나 캐시를 지우기 전에 누른 표시를 이어 받는다(서버 기록이 이긴다)
     listFeedback().then((rows) => setMarks((cur) => { const next = mergeServerMarks(cur, rows); saveMarks(next); return next })).catch(() => {})
@@ -147,7 +153,7 @@ export default function App() {
   async function onClearRecords() {
     if (!confirm('분석 기록(요약 숫자, 추천 이름, 기록에 담긴 쓰고 있음 표시)을 이 브라우저와 로그인한 계정에서 모두 지웁니다. 직접 누른 사용 표시와 피드백, 서버에 보낸 집계는 그대로 남습니다. 계속할까요?')) return
     // 계정 기록부터 지운다. 실패하면 브라우저 기록을 남겨 다시 시도할 수 있게 한다(먼저 지우면 다음 접속 때 계정 기록이 되살아난다)
-    if (!DEMO_DATA) {
+    if (!demo) {
       try { await deleteServerRecords() } catch (e) {
         alert(`계정의 분석 기록을 지우지 못했습니다(${(e as Error).message}). 이 브라우저의 기록은 지우지 않았습니다. ${getToken() ? '잠시 뒤' : '새로고침해 로그인한 뒤'} 다시 시도해 주세요.`)
         return
@@ -160,6 +166,7 @@ export default function App() {
   async function onFile(list: FileList | File[] | null | undefined) {
     const files = [...(list ?? [])].filter((f) => /\.zip$/i.test(f.name))
     if (files.length === 0) return
+    if (demo) { setDemo(null); setRecords(loadRecords()); setMarks(loadMarks()); setFeedback(loadFeedback()) } // 예시를 보다가 내 파일을 넣으면 내 기록으로 돌아간다
     setError(''); setResult(null); setCls(null); setEmbedLog([]); setStep('read'); setDetail(''); setCtx(null); setNet([])
     const w = new Worker(new URL('./worker/analyze.worker.ts', import.meta.url), { type: 'module' })
     w.onmessage = (e: MessageEvent<WorkerOut>) => {
@@ -202,11 +209,11 @@ export default function App() {
   }
 
   // 발화 대장 갱신 → 주 단위 집계. 보관 모드면 IndexedDB에 병합(같은 키는 덮어쓰기)하고 전체 대장으로 재계산.
-  async function record(r: Result, m: Classified) {
+  async function record(r: Result, m: Classified, isDemo = false) {
     const version = { parserVersion: r.parserVersion, normalizerVersion: r.normalizerVersion, modelVersion: m.modelVersion, classifierVersion: m.classifierVersion, detectorVersion: m.detectorVersion, catalogVersion: CATALOG_VERSION, recommendationRuleVersion: RECOMMENDATION_RULE_VERSION }
     const entries = buildLedger({ platform: r.conversations[0]?.platform ?? 'chatgpt', utterances: r.utterances, okIds: r.utterances.filter((u) => u.status === 'ok').map((u) => u.messageId), preds: m.linear, version })
     let all = entries
-    if (storageMode === 'local' && !DEMO_DATA) {
+    if (storageMode === 'local' && !isDemo) {
       try { await putLedger(entries); all = await getLedger() } catch (e) { setError('로컬 보관 실패: ' + (e as Error).message) }
     }
     setLedger(all)
@@ -269,10 +276,12 @@ export default function App() {
   const prescriptions = snapshot && ctxIn ? recommend(snapshot, ctxIn, feedback) : []
   function onFeedback(id: string, f: Feedback) {
     const next = { ...feedback, [id]: f }
-    setFeedback(next); saveFeedback(next)
-    if (getToken() && !DEMO_DATA) sendFeedback(id, f).catch(() => {}) // 서버 동기화를 쓰는 중이면 피드백도 서버에 남긴다(추천 우선순위 조정용)
+    setFeedback(next)
+    if (demo) return
+    saveFeedback(next)
+    if (getToken()) sendFeedback(id, f).catch(() => {}) // 서버 동기화를 쓰는 중이면 피드백도 서버에 남긴다(추천 우선순위 조정용)
   }
-  function onCtx(c: UserContext) { setCtx(c); saveContext(platform, c); setServerRx(null) }
+  function onCtx(c: UserContext) { setCtx(c); if (!demo) saveContext(platform, c); setServerRx(null) }
   const shownRx = serverRx ?? prescriptions
 
   // 분석 기록: 이번 회차의 요약 숫자 + 추천 항목 이름. 분석이 끝나면 자동 저장(같은 내보내기는 덮어씀)
@@ -295,7 +304,7 @@ export default function App() {
     : null
   const recKey = curRecord ? JSON.stringify(curRecord) : ''
   useEffect(() => {
-    if (!curRecord || DEMO_DATA) return // 예시 화면은 기록을 남기지 않는다
+    if (!curRecord || demo) return // 예시 화면은 기록을 남기지 않는다
     const r = { ...curRecord, savedAt: Date.now() }
     setRecords(putRecord(r))
     if (getToken()) putServerRecord(r).catch(() => {})
@@ -341,7 +350,7 @@ export default function App() {
 
   return (
     <main>
-      {DEMO_DATA && <p className="err">예시 화면 · 지어낸 데이터</p>}
+      {demo && <p className="demo-bar" role="status"><b>예시 화면</b> 지어낸 대화로 만든 결과입니다. 저장하거나 서버로 보내지 않습니다. <button className="link" onClick={exitDemo}>예시 끝내기</button></p>}
 
       {step !== 'idle' && step !== 'done' && ( // 진행 막대는 분석 중에만
         <>
@@ -360,6 +369,7 @@ export default function App() {
           <div className="upload-main">
             <h1>기록을 넣으면,<br />패턴이 보입니다.</h1>
             {dropBox}
+            <p className="demo-pick">기록 없이 먼저 보기<button onClick={() => startDemo('chatgpt')}>ChatGPT 예시</button><button onClick={() => startDemo('claude')}>Claude 예시</button></p>
             <ExportGuide />
           </div>
           <aside className="upload-side">
@@ -442,7 +452,7 @@ export default function App() {
             )}
             <details>
               <summary>서버 동기화 (선택)</summary>
-              {!DEMO_DATA && <SyncPanel weeks={weeks} version={version} snapshot={snapshot} ctx={ctxIn} onServer={(r) => setServerRx(r.prescriptions)} />}
+              {!demo && <SyncPanel weeks={weeks} version={version} snapshot={snapshot} ctx={ctxIn} onServer={(r) => setServerRx(r.prescriptions)} />}
             </details>
             <details>
               <summary>보관 · 자세한 숫자</summary>

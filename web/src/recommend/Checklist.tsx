@@ -6,7 +6,7 @@ import type { DetectedFeature } from './detectFeatures'
 export const CONTEXT_KEY = 'relog-user-context-v1'
 // 도구 사용 여부(감지 항목에 함께 보이고, 해제하면 그 도구 전용 추천이 빠진다)
 const TOOL_NAME: Record<string, string> = { 'tool:claude_code': 'Claude Code', 'tool:codex': 'Codex' }
-const EMPTY: UserContext = { plan: 'free', featuresInUse: [], goals: [], ignored: [] }
+export const EMPTY: UserContext ={ plan: 'free', featuresInUse: [], goals: [], ignored: [] }
 export const loadContext = (platform: Platform): UserContext => {
   try {
     const all = JSON.parse(localStorage.getItem(CONTEXT_KEY) ?? '{}')

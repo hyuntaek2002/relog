@@ -6,8 +6,8 @@ import { CLASSIFIER_VERSION, type Prediction, type TaskType } from '../classify/
 import type { Conversation, Turn } from '../parser/types'
 import type { AnalysisRecord } from '../store/records'
 
-// 개발 확인용 예시 화면(?demo=1, ?demo=claude). 개발 서버에서만 켜지고 배포판에는 꺼진다.
-// 대화·문장은 모두 지어낸 예시이고, 임베딩·모델 없이 분류 결과를 정해 둔다(플러그인 '비슷한 순' 비교는 없음). 서버로는 아무것도 보내지 않는다.
+// 예시 데이터. 첫 화면의 'ChatGPT·Claude 예시' 버튼(시연용, 2026-12-08)과 개발 서버의 ?demo=1, ?demo=claude(로그인 없이 바로)에서 쓴다.
+// 대화·문장은 모두 지어낸 예시이고, 임베딩·모델 없이 분류 결과를 정해 둔다(플러그인 '비슷한 순' 비교는 없음). 저장하거나 서버로 보내지 않는다.
 export const DEMO: 'chatgpt' | 'claude' | null = (() => {
   if (!import.meta.env.DEV) return null
   const v = new URLSearchParams(location.search).get('demo')
@@ -35,7 +35,7 @@ export function demoData(platform: 'chatgpt' | 'claude') {
         const id = `demo-${w}-${task}-${k}`
         const t0 = start + w * 7 * DAY + Math.floor(rnd() * 6 * DAY)
         const turns: Turn[] = []
-        const users = 3 + Math.floor(rnd() * 4)
+        const users = rnd() < 0.15 ? 10 + Math.floor(rnd() * 6) : 3 + Math.floor(rnd() * 4) // 15%쯤은 긴 대화(내 메시지 10개 이상)
         for (let i = 0; i < users; i++) {
           const at = t0 + i * 5 * 60000
           turns.push({ idx: turns.length, role: 'user', text: `[예시] ${WORD[task]} 관련 요청 ${i + 1}번입니다. 조건을 지켜서 다시 정리해 주세요.`, createdAt: at, messageId: `${id}-u${i}`, tokenEstimate: 30, hasAttachment: false })

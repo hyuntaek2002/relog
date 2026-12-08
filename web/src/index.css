@@ -119,6 +119,10 @@ main.authpage h1 span { color: inherit !important; }
 .drop.over { background: var(--accent-soft); border-color: var(--accent); }
 .drop:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .drop.small { min-height: 96px; margin-top: 12px; font-size: 0.95rem; }
+/* 예시 데이터(시연용): 첫 화면 버튼과 결과 화면 위 안내 */
+.demo-pick { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; color: var(--muted); font-size: 0.92rem; }
+.demo-pick button:first-of-type { margin-left: 4px; }
+.demo-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 0 0 24px; padding: 10px 14px; background: var(--accent-soft); border-radius: var(--radius-input); color: var(--accent-deep); }
 .guide { margin-top: 20px; }
 .guide ol { padding-left: 1.3em; margin: 10px 0; }
 .guide .detail { margin-bottom: 12px; }
