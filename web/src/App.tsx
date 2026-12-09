@@ -376,7 +376,6 @@ export default function App() {
             <div className="tile">{modePicker}</div>
             <div className="tile privacy">
               <p className="tag-line">개인정보</p>
-              <p><b>대화 내용은 서버로 보내거나 저장하지 않습니다.</b></p>
               <p>계정에 저장: 요약 숫자 · 추천 이름 · 사용 표시 · 피드백</p>
               <StorageChoice mode={storageMode} storedCount={ledger.length} onMode={onStorageMode} onClear={onClear} />
             </div>
